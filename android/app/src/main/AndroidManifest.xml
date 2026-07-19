@@ -7,6 +7,10 @@
         android:label="dino_game_v2"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon">
+        <!-- AdMob App ID (production). Unit IDs are selected in lib/utils/ad_config.dart. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-7487587531173203~7295054120"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"

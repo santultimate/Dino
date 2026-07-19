@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/game_mode.dart';
 import '../models/game_state.dart';
-import '../screens/score_history_screen.dart';
 
 class GameHUD extends StatelessWidget {
   final int score;
@@ -12,6 +11,7 @@ class GameHUD extends StatelessWidget {
   final GameState gameState;
   final VoidCallback onPause;
   final VoidCallback onExit;
+  final Widget? trailingBadge;
 
   const GameHUD({
     super.key,
@@ -23,6 +23,7 @@ class GameHUD extends StatelessWidget {
     required this.gameState,
     required this.onPause,
     required this.onExit,
+    this.trailingBadge,
   });
 
   @override
@@ -37,26 +38,41 @@ class GameHUD extends StatelessWidget {
   }
 
   Widget _buildTopBar(BuildContext context) {
+    final topPad = MediaQuery.paddingOf(context).top;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      padding: EdgeInsets.fromLTRB(12, topPad + 6, 12, 10),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.black.withOpacity(0.9),
-            Colors.black.withOpacity(0.7),
+            Colors.black.withValues(alpha: 0.9),
+            Colors.black.withValues(alpha: 0.7),
             Colors.transparent,
           ],
           stops: const [0.0, 0.7, 1.0],
         ),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildScoreInfo(context),
-          if (mode == GameMode.timeAttack) _buildTimeInfo(),
-          _buildControlButtons(),
+          Expanded(child: _buildScoreInfo(context)),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildControlButtons(),
+              if (mode == GameMode.timeAttack) ...[
+                const SizedBox(height: 6),
+                _buildTimeInfo(),
+              ],
+              if (trailingBadge != null) ...[
+                const SizedBox(height: 6),
+                trailingBadge!,
+              ],
+            ],
+          ),
         ],
       ),
     );
@@ -64,85 +80,34 @@ class GameHUD extends StatelessWidget {
 
   Widget _buildScoreInfo(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.8),
+        color: Colors.black.withValues(alpha: 0.8),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: Colors.greenAccent.withOpacity(0.6),
+          color: Colors.greenAccent.withValues(alpha: 0.6),
           width: 2,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.3),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.star, color: Colors.amber, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                'Score: $score',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          GestureDetector(
-            onTap: () {
-              // Ouvrir l'historique des scores
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => ScoreHistoryScreen(mode: mode),
-                ),
-              );
-            },
-            child: Row(
-              children: [
-                const Icon(Icons.emoji_events, color: Colors.amber, size: 16),
-                const SizedBox(width: 6),
-                Text(
-                  'Meilleur: $bestScore',
-                  style: const TextStyle(
-                    color: Colors.amber,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                const Icon(
-                  Icons.arrow_forward_ios,
-                  color: Colors.amber,
-                  size: 12,
-                ),
-              ],
+          Text(
+            'Score: $score',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              const Icon(Icons.trending_up, color: Colors.blue, size: 16),
-              const SizedBox(width: 6),
-              Text(
-                'Niveau: $level',
-                style: const TextStyle(
-                  color: Colors.blue,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+          Text(
+            'Best: $bestScore  ·  Lv $level',
+            style: const TextStyle(
+              color: Colors.amber,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),
@@ -153,19 +118,20 @@ class GameHUD extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.orange.withOpacity(0.8),
+        color: Colors.orange.withValues(alpha: 0.8),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.orangeAccent, width: 1),
       ),
-      child: Column(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.timer, color: Colors.white, size: 20),
-          const SizedBox(height: 2),
+          const Icon(Icons.timer, color: Colors.white, size: 16),
+          const SizedBox(width: 4),
           Text(
             '$remainingTime',
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 16,
+              fontSize: 14,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -176,53 +142,39 @@ class GameHUD extends StatelessWidget {
 
   Widget _buildControlButtons() {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.blue.withOpacity(0.9),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.blueAccent, width: 2),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.3),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: IconButton(
-            icon: Icon(
-              gameState == GameState.paused ? Icons.play_arrow : Icons.pause,
-              color: Colors.white,
-              size: 28,
-            ),
-            onPressed: onPause,
-            tooltip: gameState == GameState.paused ? 'Resume' : 'Pause',
-            padding: const EdgeInsets.all(12),
-          ),
+        _hudIconButton(
+          icon: gameState == GameState.paused ? Icons.play_arrow : Icons.pause,
+          color: Colors.blue,
+          onPressed: onPause,
         ),
-        const SizedBox(width: 12),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.red.withOpacity(0.9),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.redAccent, width: 2),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.3),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: IconButton(
-            icon: const Icon(Icons.close, color: Colors.white, size: 28),
-            onPressed: onExit,
-            tooltip: 'Exit Game',
-            padding: const EdgeInsets.all(12),
-          ),
+        const SizedBox(width: 6),
+        _hudIconButton(
+          icon: Icons.close,
+          color: Colors.red,
+          onPressed: onExit,
         ),
       ],
+    );
+  }
+
+  Widget _hudIconButton({
+    required IconData icon,
+    required Color color,
+    required VoidCallback onPressed,
+  }) {
+    return Material(
+      color: color.withValues(alpha: 0.9),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Icon(icon, color: Colors.white, size: 22),
+        ),
+      ),
     );
   }
 
@@ -234,8 +186,8 @@ class GameHUD extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.black.withOpacity(0.8),
-            Colors.black.withOpacity(0.6),
+            Colors.black.withValues(alpha: 0.8),
+            Colors.black.withValues(alpha: 0.6),
           ],
         ),
       ),
@@ -246,7 +198,7 @@ class GameHUD extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.9),
+                color: Colors.blue.withValues(alpha: 0.9),
                 borderRadius: BorderRadius.circular(15),
                 border: Border.all(color: Colors.blueAccent, width: 2),
               ),

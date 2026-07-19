@@ -231,9 +231,9 @@ class AboutScreen extends StatelessWidget {
                     SizedBox(height: 12),
                     Text(
                       '• Développé avec Flutter\n'
-                      '• Moteur de jeu Flame\n'
-                      '• Base de données Firebase\n'
-                      '• Publicités Google Mobile Ads\n'
+                      '• Boucle de jeu native (Timer / widgets)\n'
+                      '• Scores locaux (SharedPreferences)\n'
+                      '• Audio via audioplayers\n'
                       '• Compatible iOS et Android',
                       style: TextStyle(fontSize: 16),
                     ),

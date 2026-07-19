@@ -25,8 +25,7 @@ dependencies:
   shared_preferences: ^2.2.2
 
   # Audio
-  audioplayers: ^3.0.0  # Downgraded to work with flame_audio
-  flame_audio: ^1.4.0   # Stable version
+  audioplayers: ^6.5.0
 
   # Firebase
   firebase_core: ^3.13.0
@@ -38,15 +37,11 @@ dependencies:
   # Internationalization
   intl: ^0.18.1
 
-  # Game Engine
-  flame: ^1.10.0  # Reverted to stable version
-
   # Utilities
   equatable: ^2.0.5
   get_it: ^7.6.4
-
-  # Advertising - Temporarily disabled due to version conflicts
-  # google_mobile_ads: ^3.1.0
+  google_mobile_ads: ^9.0.0
+  in_app_purchase: ^3.3.0
 
 dev_dependencies:
   flutter_test:

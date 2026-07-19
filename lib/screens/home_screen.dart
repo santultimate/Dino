@@ -8,7 +8,7 @@ import '../services/score_service.dart';
 import '../services/ad_service.dart';
 import '../utils/game_constants.dart';
 import '../widgets/ad_banner.dart';
-import 'game_screen.dart';
+import 'game_mode_service.dart';
 import 'settings_screen.dart';
 import 'shop_screen.dart';
 import 'about_screen.dart';
@@ -108,10 +108,12 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _navigateToGame(GameMode mode) {
+    final modeService = context.read<GameModeService>();
+    modeService.selectMode(mode);
     Navigator.push(
       context,
       PageRouteBuilder(
-        pageBuilder: (_, __, ___) => GameScreen(mode: mode),
+        pageBuilder: (_, __, ___) => modeService.getCurrentGameScreen(),
         transitionsBuilder: (_, animation, __, child) {
           return FadeTransition(opacity: animation, child: child);
         },

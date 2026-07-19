@@ -3,13 +3,15 @@
 /// Constantes du jeu
 class GameConstants {
   // Vitesse et physique
-  static const double initialSpeed = 0.01;
-  static const double speedIncrement = 0.002;
-  static const int levelUpInterval = 15;
+  static const double initialSpeed = 0.006;
+  static const double speedIncrement = 0.0005;
+  static const int levelUpInterval = 180; // ~3s at 60fps (score ticks each frame)
 
-  // Collision bounds
-  static const double collisionLeftBound = 0.1;
-  static const double collisionRightBound = 0.3;
+  // Collision bounds (fallback when screen width unknown)
+  static const double dinoHitX = 0.28;
+  static const double collisionHalfWidth = 0.055;
+  static const double collisionLeftBound = 0.22;
+  static const double collisionRightBound = 0.34;
   static const double collisionHeightThreshold = 0.7;
 
   // Scores
@@ -46,17 +48,19 @@ class GameConstants {
   static const int surfaceColor = 0xFF1E1E1E;
 
   // Mode-specific constants
-  static const double infiniteModeSpeedIncrement =
-      0.001; // Réduit de 0.003 à 0.001
-  static const double timeAttackInitialSpeed = 0.015; // Réduit de 0.035 à 0.015
-  static const double timeAttackSpeedIncrement =
-      0.003; // Réduit de 0.008 à 0.003
-  static const double hardcoreInitialSpeed = 0.025; // Réduit de 0.045 à 0.025
-  static const double hardcoreSpeedIncrement = 0.006; // Réduit de 0.012 à 0.006
+  static const double infiniteModeSpeedIncrement = 0.00035;
+  static const double timeAttackInitialSpeed = 0.008;
+  static const double timeAttackSpeedIncrement = 0.001;
+  static const double hardcoreInitialSpeed = 0.012;
+  static const double hardcoreSpeedIncrement = 0.002;
 
   // Time Attack settings
   static const int timeAttackDuration = 60; // seconds
   static const int timeAttackBonusTime = 5; // seconds for power-ups
+  /// Extra seconds granted when the player continues after a successful segment.
+  static const int timeAttackExtensionSeconds = 30;
+  /// Coin cost to extend the chrono (fallback when rewarded ad unavailable).
+  static const int timeAttackExtendCoinCost = 50;
 
   // Daily Challenge settings
   static const int dailyChallengeMaxAttempts = 1;
@@ -68,21 +72,25 @@ class GameConstants {
   static const int hardcoreLevelUpInterval = 5; // Faster level progression
 
   // Progressive difficulty
-  static const double maxSpeedMultiplier = 3.0; // Maximum speed increase
+  static const double maxSpeedMultiplier = 2.0; // Cap at 2× initial speed
   static const int maxLevel = 50; // Maximum level cap
 
   // Day/Night cycle (for infinite mode)
   static const int dayNightCycleDuration = 30; // seconds per cycle
   static const double nightModeSpeedMultiplier =
-      1.2; // Slightly faster at night
+      1.1; // Slightly faster at night
 
-  // New features for enhanced modes
-  static const int infiniteModeCoinsPerObstacle =
-      1; // Coins earned per obstacle
-  static const int timeAttackCoinsPerObstacle = 2; // More coins in time attack
-  static const int dailyChallengeBonusCoins =
-      10; // Bonus coins for daily challenge
-  static const int hardcoreModeCoinsPerObstacle = 3; // Most coins in hardcore
+  // Soft-currency economy (tuned for healthy IAP pressure — Jul 2026)
+  /// Infinite: coins ≈ score ÷ this, then clamped to [infiniteMaxCoinsPerRun].
+  static const int infiniteCoinsScoreDivisor = 20;
+  static const int infiniteMaxCoinsPerRun = 35;
+  static const int timeAttackCoinsPerObstacle = 1;
+  static const int timeAttackMaxCoinsPerRun = 55;
+  /// Flat bonus added to daily-challenge score payout.
+  static const int dailyChallengeBonusCoins = 8;
+  static const int dailyChallengeMaxCoins = 40;
+  static const int hardcoreModeCoinsPerObstacle = 2;
+  static const int hardcoreMaxCoinsPerRun = 70;
 
   // Power-up settings per mode
   static const bool infiniteModeAllowAllPowerUps = true;
@@ -90,11 +98,20 @@ class GameConstants {
   static const bool dailyChallengeAllowPowerUps = true;
   static const bool hardcoreModeAllowPowerUps = false;
 
-  // Obstacle frequency per mode
-  static const double infiniteModeObstacleFrequency = 0.03;
-  static const double timeAttackObstacleFrequency = 0.04; // More frequent
-  static const double dailyChallengeObstacleFrequency = 0.025; // Variable
-  static const double hardcoreModeObstacleFrequency = 0.06; // Very frequent
+  // Obstacle spacing (fraction of screen width between spawns)
+  static const double obstacleSpawnX = 1.35;
+  static const double infiniteMinObstacleGap = 1.45;
+  static const double infiniteMaxObstacleGap = 2.15;
+  static const double infiniteMinGapFloor = 1.05; // Never tighter than this
+  static const double timeAttackMinObstacleGap = 1.35;
+  static const double timeAttackMaxObstacleGap = 2.0;
+  static const double hardcoreMinObstacleGap = 1.15;
+  static const double hardcoreMaxObstacleGap = 1.75;
+
+  // Jump / collision feel
+  static const double jumpForce = 5.8;
+  static const double gravity = 14.0;
+  static const double airborneClearance = 0.15; // clears cactus when above this
 }
 
 // Game positioning constants
@@ -107,7 +124,7 @@ class GamePositions {
   static const double dinoLeftPosition = 80.0;
   static const double dinoGroundLevel =
       universalGroundLevel; // Utilise le niveau universel
-  static const double dinoJumpMultiplier = 50.0;
+  static const double dinoJumpMultiplier = 70.0;
 
   // Obstacle position (hauteur 60px)
   static const double obstacleGroundLevel =

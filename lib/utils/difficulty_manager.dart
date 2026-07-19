@@ -3,8 +3,8 @@ import '../models/game_mode.dart';
 
 class DifficultyManager {
   static const int _baseLevel = 1;
-  static const double _baseSpeed = 0.01;
-  static const double _maxSpeed = 0.08;
+  static const double _baseSpeed = 0.006;
+  static const double _maxSpeed = 0.02;
   static const int _maxLevel = 100;
 
   /// Calcule la vitesse actuelle basée sur le niveau
@@ -88,26 +88,26 @@ class DifficultyManager {
   static double _getBaseSpeedForMode(GameMode mode) {
     switch (mode) {
       case GameMode.infinite:
-        return 0.01;
+        return 0.006;
       case GameMode.timeAttack:
-        return 0.015;
+        return 0.008;
       case GameMode.challenge:
-        return 0.012;
+        return 0.007;
       case GameMode.hardcore:
-        return 0.025;
+        return 0.012;
     }
   }
 
   static double _getSpeedIncrementForMode(GameMode mode) {
     switch (mode) {
       case GameMode.infinite:
-        return 0.001;
+        return 0.00035;
       case GameMode.timeAttack:
-        return 0.003;
+        return 0.001;
       case GameMode.challenge:
-        return 0.002;
+        return 0.0005;
       case GameMode.hardcore:
-        return 0.006;
+        return 0.002;
     }
   }
 

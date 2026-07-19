@@ -12,7 +12,6 @@ import '../models/sound_type.dart';
 import '../services/game_service.dart';
 import '../services/power_up_service.dart';
 import '../services/sound_service.dart';
-import '../services/ad_service.dart';
 import '../utils/game_constants.dart';
 import '../widgets/background_parallax.dart';
 import '../widgets/dino.dart';
@@ -149,9 +148,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     // Notifier que les scores ont été mis à jour
     _notifyScoreUpdate();
 
-    // Afficher une publicité interstitielle après un délai
-    final adService = context.read<AdService>();
-    adService.showInterstitialAdAfterDelay(const Duration(seconds: 2));
+    // Interstitial is triggered by GameOverDialog (centralized).
 
     if (!mounted) return;
 

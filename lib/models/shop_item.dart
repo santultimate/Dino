@@ -27,14 +27,18 @@ class ShopItem {
   final String description;       // Description
   final String iconAsset;         // Icône dans la boutique
   final String? previewAsset;     // Asset de prévisualisation
-  final int price;                // Prix en devise du jeu
+  final int price;                // Prix en pièces (0 seulement pour free defaults)
   final int? currencyValue;       // Valeur si c'est un pack de devise
+  final String? iapProductId;     // Si non-null → achat réel (IAP), pas de pièces
+  final String? fallbackPriceLabel; // Affiché si le store est indisponible
   final ShopItemType type;        // Type d'item
   final ShopItemStatus status;    // Statut actuel
   final int unlockLevel;          // Niveau requis pour débloquer
   final bool isNew;               // Nouveauté dans la boutique
   final DateTime? expirationDate; // Pour items temporaires
   final Map<String, dynamic>? effectParameters; // Effets spéciaux
+
+  bool get isIap => iapProductId != null && iapProductId!.isNotEmpty;
 
   const ShopItem({
     required this.id,
@@ -44,6 +48,8 @@ class ShopItem {
     this.previewAsset,
     required this.price,
     this.currencyValue,
+    this.iapProductId,
+    this.fallbackPriceLabel,
     required this.type,
     this.status = ShopItemStatus.locked,
     this.unlockLevel = 1,
@@ -61,6 +67,8 @@ class ShopItem {
     String? previewAsset,
     int? price,
     int? currencyValue,
+    String? iapProductId,
+    String? fallbackPriceLabel,
     ShopItemType? type,
     ShopItemStatus? status,
     int? unlockLevel,
@@ -76,6 +84,8 @@ class ShopItem {
       previewAsset: previewAsset ?? this.previewAsset,
       price: price ?? this.price,
       currencyValue: currencyValue ?? this.currencyValue,
+      iapProductId: iapProductId ?? this.iapProductId,
+      fallbackPriceLabel: fallbackPriceLabel ?? this.fallbackPriceLabel,
       type: type ?? this.type,
       status: status ?? this.status,
       unlockLevel: unlockLevel ?? this.unlockLevel,
@@ -95,6 +105,8 @@ class ShopItem {
       'previewAsset': previewAsset,
       'price': price,
       'currencyValue': currencyValue,
+      'iapProductId': iapProductId,
+      'fallbackPriceLabel': fallbackPriceLabel,
       'type': type.index,
       'status': status.index,
       'unlockLevel': unlockLevel,
@@ -114,6 +126,8 @@ class ShopItem {
       previewAsset: map['previewAsset'] as String?,
       price: map['price'] as int,
       currencyValue: map['currencyValue'] as int?,
+      iapProductId: map['iapProductId'] as String?,
+      fallbackPriceLabel: map['fallbackPriceLabel'] as String?,
       type: ShopItemType.values[map['type'] as int],
       status: ShopItemStatus.values[map['status'] as int],
       unlockLevel: map['unlockLevel'] as int,

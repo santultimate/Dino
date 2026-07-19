@@ -1,112 +1,78 @@
 # Politique de Confidentialité - Dino Game V2
 
-**Dernière mise à jour :** 15 janvier 2024
+**Dernière mise à jour :** 18 juillet 2026
 
 ## 1. Introduction
 
-Bienvenue dans Dino Game V2 ! Nous respectons votre vie privée et nous nous engageons à protéger vos données personnelles. Cette politique de confidentialité explique comment nous collectons, utilisons et protégeons vos informations lorsque vous utilisez notre application.
+Bienvenue dans Dino Game V2. Cette politique explique quelles données peuvent être traitées lorsque vous utilisez l’application, notamment via la publicité, les achats intégrés et l’analyse d’usage.
 
 ## 2. Informations que nous collectons
 
-### 2.1 Informations que vous nous fournissez
-- **Nom d'utilisateur** (optionnel) : Pour personnaliser votre expérience de jeu
-- **Préférences de jeu** : Paramètres audio, thème, difficulté
-- **Scores et statistiques** : Vos performances dans le jeu
+### 2.1 Informations stockées localement sur votre appareil
+- **Préférences de jeu** : audio, thème, difficulté
+- **Progression** : pièces, objets possédés, inventaire de power-ups, scores locaux
+- **Achats** : indicateur « supprimer les pubs », pack starter (si acheté)
+- **Défi quotidien** : date et nombre de tentatives
 
-### 2.2 Informations collectées automatiquement
-- **Données de performance** : Scores, niveaux atteints, temps de jeu
-- **Données d'utilisation** : Fréquence d'utilisation, fonctionnalités utilisées
-- **Données techniques** : Version de l'application, système d'exploitation, identifiant unique de l'appareil
+### 2.2 Publicités (Google Mobile Ads / AdMob)
+Lorsque les publicités sont actives (et si vous n’avez pas acheté « Supprimer les pubs »), Google peut traiter :
+- Identifiant publicitaire de l’appareil
+- Données techniques (modèle, OS, version de l’app)
+- Interactions avec les publicités (impressions, clics)
 
-### 2.3 Publicités
-- **Google Mobile Ads** : Nous utilisons Google Mobile Ads pour afficher des publicités
-- **Données publicitaires** : Identifiant publicitaire, interactions avec les publicités
+Des **identifiants de test AdMob** sont utilisés en développement. Les identifiants de production seront configurés avant publication store.
 
-## 3. Comment nous utilisons vos informations
+### 2.3 Achats intégrés
+Les achats (packs de pièces, supprimer les pubs, pack starter) sont traités par **Google Play Billing** et/ou **Apple In-App Purchase**. Nous ne recevons pas vos données de carte bancaire. Le magasin peut nous transmettre un reçu / identifiant de produit pour délivrer l’achat.
 
-### 3.1 Fourniture du service
-- Afficher et sauvegarder vos scores
-- Personnaliser votre expérience de jeu
-- Améliorer les fonctionnalités du jeu
+### 2.4 Analytique
+L’application inclut une **facade d’analytique locale** (événements journalisés sur l’appareil / console de debug) pour préparer le suivi DAU / ARPDAU.
 
-### 3.2 Analyse et amélioration
-- Analyser les tendances d'utilisation
-- Identifier et corriger les bugs
-- Développer de nouvelles fonctionnalités
+**Firebase Analytics n’est pas activé** dans le build actuel (Firebase désactivé faute de configuration complète). Si Firebase Analytics est activé ultérieurement, cette section sera mise à jour et mentionnera les données envoyées à Google Firebase.
 
-### 3.3 Publicités
-- Afficher des publicités pertinentes
-- Mesurer l'efficacité des campagnes publicitaires
+## 3. Comment nous utilisons ces informations
 
-## 4. Partage de vos informations
+- Faire fonctionner le jeu et sauvegarder votre progression localement
+- Afficher des publicités (sauf si « Supprimer les pubs » est acheté)
+- Délivrer les achats intégrés
+- Comprendre l’usage (événements agrégés) afin d’améliorer le jeu et l’équilibre économique — **localement pour l’instant**
 
-### 4.1 Nous ne vendons jamais vos données personnelles
+## 4. Partage des informations
 
-### 4.2 Partenaires de services
-- **Google Mobile Ads** : Pour l'affichage de publicités
-- **Firebase** : Pour l'analyse et le stockage des données
-- **Google Play Services** : Pour les classements et achievements
+Nous ne vendons pas vos données personnelles.
 
-### 4.3 Obligations légales
-Nous pouvons partager vos informations si requis par la loi ou pour protéger nos droits.
+Selon les fonctionnalités actives, des partenaires techniques peuvent traiter des données :
+- **Google Mobile Ads** — publicités
+- **Google Play / Apple** — achats intégrés
+- **Firebase (Google)** — uniquement si/activé plus tard pour analytics / crash reporting
 
-## 5. Sécurité des données
+## 5. Conservation
 
-Nous mettons en œuvre des mesures de sécurité appropriées pour protéger vos informations :
-- Chiffrement des données sensibles
-- Accès limité aux données personnelles
-- Surveillance régulière de la sécurité
+- **Données de jeu locales** : tant que l’app est installée (ou jusqu’à réinitialisation)
+- **Données publicitaires** : selon les politiques de Google
+- **Reçus d’achat** : gérés par les stores
 
-## 6. Conservation des données
+## 6. Vos choix
 
-- **Données de jeu** : Conservées tant que vous utilisez l'application
-- **Données publicitaires** : Conservées selon les politiques de Google
-- **Données analytiques** : Conservées pendant 2 ans maximum
+- Acheter **Supprimer les pubs** pour désactiver les publicités de l’app
+- Limiter le suivi publicitaire dans les réglages iOS / Android
+- Désinstaller l’application pour supprimer les données locales
+- Contacter-nous pour toute question (coordonnées ci-dessous)
 
-## 7. Vos droits
+## 7. Enfants
 
-Vous avez le droit de :
-- Accéder à vos données personnelles
-- Corriger des informations inexactes
-- Supprimer vos données
-- Désactiver la collecte de données publicitaires
-- Exporter vos données
+Le jeu est un jeu casual. Nous ne collectons pas sciemment d’informations personnelles d’enfants au-delà de ce que les SDKs publicitaires / stores peuvent traiter selon leurs propres politiques. Configurez les contrôles parentaux de l’appareil le cas échéant.
 
-## 8. Cookies et technologies similaires
+## 8. Modifications
 
-Notre application peut utiliser :
-- **Cookies** : Pour mémoriser vos préférences
-- **Identifiants publicitaires** : Pour personnaliser les publicités
-- **Stockage local** : Pour sauvegarder vos données de jeu
+Nous pouvons mettre à jour cette politique. La date en tête de document sera actualisée. Les changements importants liés aux pubs, achats ou analytics seront reflétés ici avant activation en production.
 
-## 9. Publicités
-
-### 9.1 Google Mobile Ads
-Nous utilisons Google Mobile Ads pour afficher des publicités. Google peut collecter :
-- Identifiant publicitaire
-- Données d'interaction avec les publicités
-- Informations sur l'appareil
-
-### 9.2 Personnalisation des publicités
-Vous pouvez désactiver la personnalisation des publicités dans les paramètres de votre appareil.
-
-## 10. Modifications de cette politique
-
-Nous pouvons mettre à jour cette politique de confidentialité. Les modifications importantes seront notifiées via l'application.
-
-## 11. Contact
-
-Pour toute question concernant cette politique de confidentialité :
+## 9. Contact
 
 **Email :** privacy@dinogame.com  
-**Adresse :** [Votre adresse]  
-**Site web :** https://github.com/yourusername/dino-game-v2
-
-## 12. Juridiction
-
-Cette politique est régie par les lois de [votre pays]. Tout litige sera résolu par les tribunaux compétents.
+**Site / dépôt :** (à compléter)
 
 ---
 
 **Dino Game V2 Team**  
-© 2024 Tous droits réservés 
+© 2026

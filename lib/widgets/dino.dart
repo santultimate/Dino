@@ -15,6 +15,7 @@ class DinoWidget extends StatefulWidget {
   final bool hasDamageBoost;
   final PowerUpType? activePowerUp; // Power-up actuellement actif
   final VoidCallback? onTap;
+  final String? skinId;
   final String runningAsset;
   final String jumpingAsset;
   final String duckingAsset;
@@ -34,6 +35,7 @@ class DinoWidget extends StatefulWidget {
     this.hasDamageBoost = false,
     this.activePowerUp,
     this.onTap,
+    this.skinId,
     this.runningAsset = 'assets/images/dino_run.png',
     this.jumpingAsset = 'assets/images/dino_jump.png',
     this.duckingAsset = 'assets/images/dino_duck.png',
@@ -66,10 +68,11 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
   void _setupRunAnimation() {
     _runController = AnimationController(
       vsync: this,
-      duration: Duration(milliseconds: 1200 ~/ (1 + widget.runVelocity * 0.5)),
+      duration: Duration(
+        milliseconds: (900 / (1 + widget.runVelocity * 0.65)).round().clamp(220, 900),
+      ),
     )..addListener(() {
-      if (widget.isHit) {
-        _runController.stop();
+      if (widget.isHit || widget.isJumping) {
         return;
       }
       setState(() {
@@ -100,16 +103,23 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.runVelocity != widget.runVelocity) {
       _runController.duration = Duration(
-        milliseconds: 1200 ~/ (1 + widget.runVelocity * 0.5),
+        milliseconds:
+            (900 / (1 + widget.runVelocity * 0.65)).round().clamp(220, 900),
       );
+    }
+
+    if (oldWidget.isJumping != widget.isJumping) {
+      if (widget.isJumping) {
+        _runController.stop();
+      } else if (!widget.isHit) {
+        _runController.repeat();
+      }
     }
 
     // Gérer les changements d'état isHit
     if (widget.isHit && !oldWidget.isHit) {
-      // Le dino vient d'être touché, arrêter l'animation
       _runController.stop();
     } else if (!widget.isHit && oldWidget.isHit) {
-      // Le dino n'est plus touché, redémarrer l'animation
       _runController.repeat();
     }
   }
@@ -130,51 +140,72 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
   }
 
   String _getRunningAsset() {
-    final baseAsset = _getPowerUpBaseAsset();
-    return baseAsset.replaceFirst('.png', '_${_currentFrame + 1}.png');
+    final powerPrefix = _getPowerUpPrefix();
+    if (powerPrefix != null) {
+      return 'assets/images/${powerPrefix}_${_currentFrame + 1}.png';
+    }
+    final skin = _getSkinPrefix();
+    if (skin != null) {
+      return 'assets/images/${skin}_run_${_currentFrame + 1}.png';
+    }
+    return 'assets/images/dino_run_${_currentFrame + 1}.png';
   }
 
   String _getJumpingAsset() {
-    return _getPowerUpBaseAsset().replaceFirst('.png', '_jump.png');
+    final powerPrefix = _getPowerUpPrefix();
+    if (powerPrefix != null) {
+      return 'assets/images/${powerPrefix}_jump.png';
+    }
+    final skin = _getSkinPrefix();
+    if (skin != null) return 'assets/images/${skin}_jump.png';
+    return widget.jumpingAsset;
   }
 
   String _getDuckingAsset() {
-    return _getPowerUpBaseAsset().replaceFirst('.png', '_duck.png');
+    final powerPrefix = _getPowerUpPrefix();
+    if (powerPrefix != null) {
+      return 'assets/images/${powerPrefix}_duck.png';
+    }
+    final skin = _getSkinPrefix();
+    if (skin != null) return 'assets/images/${skin}_duck.png';
+    return widget.duckingAsset;
   }
 
-  String _getPowerUpBaseAsset() {
-    // Retourne le nom de base de l'image selon le power-up actif
-    if (widget.activePowerUp != null) {
-      switch (widget.activePowerUp!) {
-        case PowerUpType.speedBoost:
-          return 'assets/images/dino_speed';
-        case PowerUpType.shield:
-          return 'assets/images/dino_shield';
-        case PowerUpType.healthBoost:
-          return 'assets/images/dino_health';
-        case PowerUpType.doubleCoins:
-          return 'assets/images/dino_coins';
-        case PowerUpType.damageBoost:
-          return 'assets/images/dino_damage';
-      }
+  /// Skin asset prefix when a non-classic skin is equipped.
+  String? _getSkinPrefix() {
+    switch (widget.skinId) {
+      case 'dino_golden':
+      case 'dino_neon':
+      case 'dino_robot':
+      case 'dino_ghost':
+        return widget.skinId;
+      default:
+        return null;
     }
-    // Image par défaut si aucun power-up
-    return 'assets/images/dino';
+  }
+
+  /// Prefix without extension, e.g. `dino_speed` → files `dino_speed_1.png`.
+  String? _getPowerUpPrefix() {
+    if (widget.activePowerUp == null) return null;
+    switch (widget.activePowerUp!) {
+      case PowerUpType.speedBoost:
+        return 'dino_speed';
+      case PowerUpType.shield:
+        return 'dino_shield';
+      case PowerUpType.healthBoost:
+        return 'dino_health';
+      case PowerUpType.doubleCoins:
+        return 'dino_coins';
+      case PowerUpType.damageBoost:
+        return 'dino_damage';
+    }
   }
 
   String _getFallbackAsset() {
-    // Retourne toujours les images par défaut
     if (widget.isHit) return widget.hitAsset;
     if (widget.isJumping) return widget.jumpingAsset;
     if (widget.isDucking) return widget.duckingAsset;
-    return widget.runningAsset.replaceFirst(
-      '.png',
-      '_${_currentFrame + 1}.png',
-    );
-  }
-
-  String _getDinoImage() {
-    return _getCurrentAsset();
+    return 'assets/images/dino_run_${_currentFrame + 1}.png';
   }
 
   void _updateTrail() {
@@ -214,13 +245,18 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     _updateTrail();
+    final runBob =
+        (!widget.isJumping && !widget.isHit && !widget.isDucking)
+            ? (1 - (_currentFrame % 2) * 2) * (2.0 + widget.runVelocity)
+            : 0.0;
+
     return GestureDetector(
       onTap: widget.onTap,
       child: AnimatedBuilder(
         animation: Listenable.merge([_jumpController, _particleController]),
         builder: (context, child) {
           return Transform.translate(
-            offset: Offset(0, -_jumpController.value * 15),
+            offset: Offset(0, -_jumpController.value * 15 + runBob),
             child: Transform.scale(
               scale: 1.0 + (_jumpController.value * 0.05),
               child: SizedBox(
@@ -232,12 +268,12 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
                     if (!widget.isJumping)
                       Positioned(
                         bottom: 0,
-                        left: 10,
+                        left: 10 + (_currentFrame % 2) * 2,
                         child: Container(
-                          width: 60,
-                          height: 10,
+                          width: 60 - (_currentFrame % 2) * 6,
+                          height: 8 + (_currentFrame % 2).toDouble(),
                           decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.2),
+                            color: Colors.black.withValues(alpha: 0.22),
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -286,12 +322,12 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: Colors.green.withOpacity(0.8),
+                                  color: Colors.green.withValues(alpha: 0.8),
                                   width: 2,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.green.withOpacity(0.4),
+                                    color: Colors.green.withValues(alpha: 0.4),
                                     blurRadius: 12,
                                     spreadRadius: 2,
                                   ),
@@ -307,12 +343,12 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: Colors.amber.withOpacity(0.8),
+                                  color: Colors.amber.withValues(alpha: 0.8),
                                   width: 2,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.amber.withOpacity(0.4),
+                                    color: Colors.amber.withValues(alpha: 0.4),
                                     blurRadius: 10,
                                     spreadRadius: 2,
                                   ),
@@ -383,39 +419,8 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
                               ),
                             ),
 
-                          // Dino image
-                          Image.asset(
-                            _getCurrentAsset(),
-                            width: widget.isDucking ? 90 : 80,
-                            height: widget.isDucking ? 50 : 80,
-                            filterQuality: FilterQuality.low,
-                            isAntiAlias: true,
-                            frameBuilder: (
-                              context,
-                              child,
-                              frame,
-                              wasSynchronouslyLoaded,
-                            ) {
-                              if (frame == null) {
-                                return Container(
-                                  color: Colors.transparent,
-                                  width: 80,
-                                  height: 80,
-                                );
-                              }
-                              return child;
-                            },
-                            errorBuilder: (context, error, stackTrace) {
-                              // Fallback vers les images par défaut si les images de power-up n'existent pas
-                              return Image.asset(
-                                _getFallbackAsset(),
-                                width: widget.isDucking ? 90 : 80,
-                                height: widget.isDucking ? 50 : 80,
-                                filterQuality: FilterQuality.low,
-                                isAntiAlias: true,
-                              );
-                            },
-                          ),
+                          // Dino image (skin tint applied when no power-up frames)
+                          _buildSkinnedDino(),
                         ],
                       ),
                     ),
@@ -426,6 +431,32 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
           );
         },
       ),
+    );
+  }
+
+  Widget _buildSkinnedDino() {
+    // Real skin sprite sheets are used; no ColorFilter needed in-game.
+    return Image.asset(
+      _getCurrentAsset(),
+      width: widget.isDucking ? 90 : 80,
+      height: widget.isDucking ? 50 : 80,
+      filterQuality: FilterQuality.low,
+      isAntiAlias: true,
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+        if (frame == null) {
+          return const SizedBox(width: 80, height: 80);
+        }
+        return child;
+      },
+      errorBuilder: (context, error, stackTrace) {
+        return Image.asset(
+          _getFallbackAsset(),
+          width: widget.isDucking ? 90 : 80,
+          height: widget.isDucking ? 50 : 80,
+          filterQuality: FilterQuality.low,
+          isAntiAlias: true,
+        );
+      },
     );
   }
 
