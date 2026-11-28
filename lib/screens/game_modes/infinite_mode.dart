@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../widgets/dino.dart';
 import '../../widgets/obstacle.dart';
@@ -10,7 +13,9 @@ import '../../widgets/background_parallax.dart';
 import '../../widgets/cloud.dart';
 import '../../models/power_up_type.dart';
 import '../../utils/game_constants.dart';
+import '../../utils/collision_helper.dart';
 import '../../utils/sound_manager.dart';
+import '../../services/shop_service.dart';
 
 class InfiniteMode extends StatefulWidget {
   const InfiniteMode({super.key});
@@ -21,7 +26,7 @@ class InfiniteMode extends StatefulWidget {
 
 class _InfiniteModeState extends State<InfiniteMode>
     with SingleTickerProviderStateMixin {
-  // Game State
+  // Game State — dinoY is height above ground (0 = grounded)
   double dinoY = 0;
   double velocity = 0;
   bool isGameStarted = false;
@@ -31,9 +36,17 @@ class _InfiniteModeState extends State<InfiniteMode>
   int score = 0;
   int highScore = 0;
   int level = 1;
-  double currentSpeed = GameConstants.initialSpeed;
+  double currentSpeed = GameConstants.infiniteInitialSpeed;
   bool isNightMode = false;
-  int dayNightCycle = 0;
+  double dayNightElapsed = 0;
+
+  // Spacing / spawn (distance in screen-width units)
+  double distanceSinceLastObstacle = 0;
+  double nextObstacleGap = GameConstants.infiniteMaxObstacleGap;
+  double distanceSinceLastPowerUp = 0;
+  double nextPowerUpGap = 4.0;
+  double landscapeScroll = 0; // défilement du paysage
+  double _screenWidth = 400;
 
   // Power-up system
   bool hasShield = false;
@@ -43,26 +56,20 @@ class _InfiniteModeState extends State<InfiniteMode>
   Timer? speedBoostTimer;
   Timer? invincibilityTimer;
 
-  // Game Objects (store positions)
   final List<double> obstacleXs = [];
   final List<double> powerUpXs = [];
   final List<PowerUpType> powerUpTypes = [];
-  Timer? gameLoopTimer;
-  late AnimationController _animationController;
+  late final Ticker _ticker;
+  Duration _lastTick = Duration.zero;
   final Random _random = Random();
-
-  // Constants
-  static const double gravity = -9.8;
-  static const double jumpForce = 4.0;
-  static const double groundLevel = 0;
+  bool _reviveAvailable = true;
+  bool _coinsCashedOut = false;
+  bool _jumpQueued = false;
 
   @override
   void initState() {
     super.initState();
-    _animationController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 100),
-    );
+    _ticker = createTicker(_onTick);
     _loadHighScore();
     SoundManager().initialize();
   }
@@ -84,64 +91,108 @@ class _InfiniteModeState extends State<InfiniteMode>
       isGameOver = false;
       isHit = false;
       score = 0;
+      _scoreAccumulator = 0;
       level = 1;
-      dinoY = groundLevel;
+      dinoY = 0;
       velocity = 0;
-      currentSpeed = GameConstants.initialSpeed;
+      _jumpQueued = false;
+      currentSpeed = GameConstants.infiniteInitialSpeed;
       isNightMode = false;
-      dayNightCycle = 0;
+      dayNightElapsed = 0;
+      distanceSinceLastObstacle = 0;
+      nextObstacleGap = _rollObstacleGap();
+      distanceSinceLastPowerUp = 0;
+      nextPowerUpGap = 3.5 + _random.nextDouble() * 2.0;
+      landscapeScroll = 0;
       obstacleXs.clear();
       powerUpXs.clear();
       powerUpTypes.clear();
       _clearPowerUps();
     });
     SoundManager().playBackgroundMusic();
-    _startGameLoop();
+    _lastTick = Duration.zero;
+    _ticker.start();
   }
 
-  void _startGameLoop() {
-    gameLoopTimer?.cancel();
-    gameLoopTimer = Timer.periodic(
-      const Duration(milliseconds: 16), // ~60 FPS
-      (_) => _updateGame(),
-    );
+  void _onTick(Duration elapsed) {
+    if (!mounted || !isGameStarted || isGameOver) return;
+
+    final rawDt =
+        _lastTick == Duration.zero
+            ? 1 / 60
+            : (elapsed - _lastTick).inMicroseconds / 1e6;
+    _lastTick = elapsed;
+
+    // Clamp dt so hitch frames don't teleport obstacles
+    final dt = rawDt.clamp(0.0, 0.033);
+    if (dt <= 0) return;
+
+    setState(() => _updateGame(dt));
   }
 
-  void _updateGame() {
-    if (!mounted || isGameOver) return;
-    setState(() {
-      _updatePhysics();
-      _updateObjects();
-      _checkCollisions();
-      _updateScore();
-      _spawnObjects();
-      _updateDayNightCycle();
-      _updateProgressiveSpeed();
-    });
+  void _updateGame(double dt) {
+    _updatePhysics(dt);
+    _updateObjects(dt);
+    _checkCollisions();
+    _updateScore(dt);
+    _spawnObjects();
+    _updateDayNightCycle(dt);
+    _updateProgressiveSpeed();
   }
 
-  void _updatePhysics() {
-    velocity += gravity * 0.016;
-    dinoY -= velocity * 0.016;
-    // Ground collision
-    if (dinoY > groundLevel) {
-      dinoY = groundLevel;
+  void _updatePhysics(double dt) {
+    if (!isJumping && dinoY <= 0) return;
+
+    velocity -= GameConstants.infiniteGravity * dt;
+    dinoY += velocity * dt;
+
+    if (dinoY <= 0) {
+      dinoY = 0;
       velocity = 0;
+      _jumpQueued = false;
       isJumping = false;
+      // Tap made just before landing → jump again right away.
+      if (_jumpQueued) {
+        _jumpQueued = false;
+        _doJump();
+      }
     }
   }
 
-  void _updateObjects() {
+  double get _effectiveSpeed {
+    var speed = currentSpeed;
+    if (hasSpeedBoost) speed *= 1.25;
+    if (isNightMode) speed *= GameConstants.nightModeSpeedMultiplier;
+    // Narrow phones (e.g. 360dp): keep the same pixel speed as the reference
+    // width, otherwise the cactus is too slow to be cleared by a jump.
+    if (_screenWidth < GameConstants.referenceScreenWidth) {
+      speed *= GameConstants.referenceScreenWidth / _screenWidth;
+    }
+    return speed;
+  }
+
+  void _updateObjects(double dt) {
+    // Speeds were tuned as per-frame deltas at ~60fps → scale by dt
+    final delta = _effectiveSpeed * (dt * 60);
+    distanceSinceLastObstacle += delta;
+    distanceSinceLastPowerUp += delta;
+    landscapeScroll += delta;
+
     for (int i = 0; i < obstacleXs.length; i++) {
-      obstacleXs[i] -= currentSpeed * 2.0;
+      obstacleXs[i] -= delta;
     }
     for (int i = 0; i < powerUpXs.length; i++) {
-      powerUpXs[i] -= currentSpeed * 2.0;
+      powerUpXs[i] -= delta;
     }
-    // Remove off-screen objects
-    obstacleXs.removeWhere((x) => x < -1.2);
+
+    for (int i = obstacleXs.length - 1; i >= 0; i--) {
+      if (obstacleXs[i] < -0.4) {
+        _registerObstacleCleared();
+        obstacleXs.removeAt(i);
+      }
+    }
     for (int i = powerUpXs.length - 1; i >= 0; i--) {
-      if (powerUpXs[i] < -1.2) {
+      if (powerUpXs[i] < -0.4) {
         powerUpXs.removeAt(i);
         powerUpTypes.removeAt(i);
       }
@@ -149,13 +200,16 @@ class _InfiniteModeState extends State<InfiniteMode>
   }
 
   void _checkCollisions() {
-    // Check obstacle collisions (with invincibility check)
     if (!hasInvincibility) {
-      for (final x in obstacleXs) {
-        if (x < 0.2 && x > -0.2 && dinoY == groundLevel) {
+      for (int i = 0; i < obstacleXs.length; i++) {
+        if (CollisionHelper.hitsObstacle(
+          obstacleX: obstacleXs[i],
+          dinoY: dinoY,
+          screenWidth: _screenWidth,
+        )) {
           if (hasShield) {
             _removeShield();
-            obstacleXs.remove(x);
+            obstacleXs.removeAt(i);
             SoundManager().playHitSound();
             return;
           } else {
@@ -166,9 +220,12 @@ class _InfiniteModeState extends State<InfiniteMode>
       }
     }
 
-    // Power-up collision
     for (int i = 0; i < powerUpXs.length; i++) {
-      if (powerUpXs[i] < 0.2 && powerUpXs[i] > -0.2 && dinoY == groundLevel) {
+      if (CollisionHelper.hitsPowerUp(
+        powerUpX: powerUpXs[i],
+        dinoY: dinoY,
+        screenWidth: _screenWidth,
+      )) {
         _applyPowerUp(powerUpTypes[i]);
         powerUpXs.removeAt(i);
         powerUpTypes.removeAt(i);
@@ -191,10 +248,7 @@ class _InfiniteModeState extends State<InfiniteMode>
         _activateInvincibility();
         break;
       case PowerUpType.doubleCoins:
-        // Double score for a period
-        break;
       case PowerUpType.damageBoost:
-        // Not applicable in infinite mode
         break;
     }
   }
@@ -237,36 +291,58 @@ class _InfiniteModeState extends State<InfiniteMode>
     invincibilityTimer?.cancel();
   }
 
-  void _updateScore() {
-    score++;
-    if (score > highScore) {
+  double _scoreAccumulator = 0;
+  int _lastSavedHighScore = -1;
+
+  void _updateScore(double dt) {
+    // Distance score (~10 pts / second at base feel)
+    _scoreAccumulator += dt * 10;
+    // Bonus when an obstacle is cleared near the dino
+    score = _scoreAccumulator.floor();
+    if (score > highScore && score != _lastSavedHighScore) {
       highScore = score;
+      _lastSavedHighScore = score;
       _saveHighScore();
     }
   }
 
+  void _registerObstacleCleared() {
+    _scoreAccumulator += 5;
+    score = _scoreAccumulator.floor();
+  }
+
+  double _rollObstacleGap() {
+    final shrink = (level - 1) * 0.012;
+    final minGap = (GameConstants.infiniteMinObstacleGap - shrink).clamp(
+      GameConstants.infiniteMinGapFloor,
+      GameConstants.infiniteMinObstacleGap,
+    );
+    final maxGap = (GameConstants.infiniteMaxObstacleGap - shrink * 0.5).clamp(
+      minGap + 0.35,
+      GameConstants.infiniteMaxObstacleGap,
+    );
+    return minGap + _random.nextDouble() * (maxGap - minGap);
+  }
+
   void _spawnObjects() {
-    // Spawn obstacles with progressive frequency
-    final obstacleChance = 0.03 + (level * 0.002);
-    if (_random.nextDouble() < obstacleChance) {
-      obstacleXs.add(1.2);
+    if (distanceSinceLastObstacle >= nextObstacleGap) {
+      obstacleXs.add(GameConstants.obstacleSpawnX);
+      distanceSinceLastObstacle = 0;
+      nextObstacleGap = _rollObstacleGap();
     }
 
-    // Spawn power-ups more frequently (every 30 points instead of 150)
-    if (score % 30 == 0 && score > 0 && powerUpXs.length < 2) {
-      powerUpXs.add(1.2);
+    if (distanceSinceLastPowerUp >= nextPowerUpGap &&
+        powerUpXs.isEmpty &&
+        score > 40) {
+      powerUpXs.add(GameConstants.obstacleSpawnX + 0.45);
       powerUpTypes.add(_getRandomPowerUp());
-    }
-
-    // Additional random chance to spawn power-ups (5% chance every frame)
-    if (_random.nextDouble() < 0.05 && powerUpXs.isEmpty && score > 10) {
-      powerUpXs.add(1.2);
-      powerUpTypes.add(_getRandomPowerUp());
+      distanceSinceLastPowerUp = 0;
+      nextPowerUpGap = 4.0 + _random.nextDouble() * 3.0;
     }
   }
 
   PowerUpType _getRandomPowerUp() {
-    final powerUps = [
+    const powerUps = [
       PowerUpType.shield,
       PowerUpType.speedBoost,
       PowerUpType.healthBoost,
@@ -281,62 +357,76 @@ class _InfiniteModeState extends State<InfiniteMode>
     return null;
   }
 
-  void _updateDayNightCycle() {
-    dayNightCycle++;
-    if (dayNightCycle >= GameConstants.dayNightCycleDuration * 60) {
-      // 60 FPS
-      dayNightCycle = 0;
+  void _updateDayNightCycle(double dt) {
+    dayNightElapsed += dt;
+    if (dayNightElapsed >= GameConstants.dayNightCycleDuration) {
+      dayNightElapsed = 0;
       isNightMode = !isNightMode;
     }
   }
 
   void _updateProgressiveSpeed() {
-    if (score % GameConstants.levelUpInterval == 0 && score > 0) {
-      level++;
-      currentSpeed += GameConstants.infiniteModeSpeedIncrement;
-
-      // Apply speed boost if active
-      if (hasSpeedBoost) {
-        currentSpeed *= 1.5;
-      }
-
-      // Apply night mode speed multiplier
-      if (isNightMode) {
-        currentSpeed *= GameConstants.nightModeSpeedMultiplier;
-      }
-
-      // Cap maximum speed
-      if (currentSpeed >
-          GameConstants.initialSpeed * GameConstants.maxSpeedMultiplier) {
-        currentSpeed =
-            GameConstants.initialSpeed * GameConstants.maxSpeedMultiplier;
-      }
+    final expectedLevel = 1 + score ~/ GameConstants.levelUpInterval;
+    if (expectedLevel > level) {
+      level = expectedLevel;
+      currentSpeed = (GameConstants.infiniteInitialSpeed +
+              (level - 1) * GameConstants.infiniteModeSpeedIncrement)
+          .clamp(
+            GameConstants.infiniteInitialSpeed,
+            GameConstants.infiniteInitialSpeed *
+                GameConstants.maxSpeedMultiplier,
+          );
     }
   }
 
   void _jump() {
-    if (isJumping || isGameOver) return;
-    setState(() {
-      isJumping = true;
-      velocity = jumpForce;
-      _animationController.forward(from: 0);
-    });
+    if (!isGameStarted) {
+      _startGame();
+      return;
+    }
+    if (isGameOver) return;
+    if (isJumping || dinoY > 0.02) {
+      // Forgive early taps: buffer it if the dino is falling and close to
+      // the ground, so the jump fires on landing.
+      if (velocity < 0 && dinoY < 0.4) _jumpQueued = true;
+      return;
+    }
+    setState(_doJump);
+  }
+
+  void _doJump() {
+    isJumping = true;
+    velocity = GameConstants.jumpForce;
     SoundManager().playJumpSound();
+    HapticFeedback.lightImpact();
+  }
+
+  int _coinsForScore() => (score ~/ GameConstants.infiniteCoinsScoreDivisor)
+      .clamp(1, GameConstants.infiniteMaxCoinsPerRun);
+
+  /// Credits run coins once — deferred until Menu/Replay so revive cannot double-pay.
+  Future<void> _cashOutRunCoins() async {
+    if (_coinsCashedOut || !mounted) return;
+    _coinsCashedOut = true;
+    final coins = _coinsForScore();
+    await context.read<ShopService>().addCoins(coins, source: 'infinite');
   }
 
   void _endGame() {
-    gameLoopTimer?.cancel();
+    _ticker.stop();
     _clearPowerUps();
     setState(() {
       isGameOver = true;
       isHit = true;
     });
+    final coins = _coinsForScore();
     SoundManager().playGameOverSound();
     SoundManager().pauseBackgroundMusic();
-    _showGameOverDialog();
+    HapticFeedback.mediumImpact();
+    _showGameOverDialog(coinsEarned: coins);
   }
 
-  void _showGameOverDialog() {
+  void _showGameOverDialog({int coinsEarned = 0}) {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -346,53 +436,91 @@ class _InfiniteModeState extends State<InfiniteMode>
             bestScore: highScore,
             level: level,
             mode: 'infinite',
-            onReplay: _restartGame,
-            onMenu: () {
-              Navigator.of(context).pop(); // Ferme le dialog
-              Navigator.of(context).pop(); // Ferme l'écran du mode de jeu
+            coinsEarned: coinsEarned,
+            offerRevive: _reviveAvailable,
+            onRevive: () {
+              Navigator.of(context).pop();
+              _reviveFromAd();
+            },
+            onReplay: () async {
+              await _cashOutRunCoins();
+              if (!mounted) return;
+              _restartGame();
+            },
+            onMenu: () async {
+              await _cashOutRunCoins();
+              if (!mounted) return;
+              Navigator.of(context).pop();
+              Navigator.of(context).pop();
             },
             onSaveScore: (name) {},
           ),
     );
   }
 
-  void _restartGame() {
-    // Fermer le dialogue
-    Navigator.pop(context);
+  void _reviveFromAd() {
+    _reviveAvailable = false;
+    setState(() {
+      isGameOver = false;
+      isHit = false;
+      // Small invulnerability window after revive
+      hasInvincibility = true;
+    });
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) setState(() => hasInvincibility = false);
+    });
+    SoundManager().resumeBackgroundMusic();
+    _ticker.start();
+  }
 
-    // Réinitialiser complètement le jeu
+  void _restartGame() {
+    Navigator.pop(context);
+    _reviveAvailable = true;
+    _coinsCashedOut = false;
     setState(() {
       isGameStarted = false;
       isGameOver = false;
       isHit = false;
       score = 0;
+      _scoreAccumulator = 0;
       level = 1;
-      dinoY = groundLevel;
+      dinoY = 0;
       velocity = 0;
-      currentSpeed = GameConstants.initialSpeed;
+      _jumpQueued = false;
+      currentSpeed = GameConstants.infiniteInitialSpeed;
       isNightMode = false;
-      dayNightCycle = 0;
+      dayNightElapsed = 0;
+      distanceSinceLastObstacle = 0;
+      nextObstacleGap = _rollObstacleGap();
+      distanceSinceLastPowerUp = 0;
+      landscapeScroll = 0;
       obstacleXs.clear();
       powerUpXs.clear();
       powerUpTypes.clear();
       _clearPowerUps();
     });
-
-    // Redémarrer le jeu
     _startGame();
   }
 
   @override
   void dispose() {
-    gameLoopTimer?.cancel();
+    _ticker.dispose();
     _clearPowerUps();
-    _animationController.dispose();
     SoundManager().dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final screenW = MediaQuery.sizeOf(context).width;
+    _screenWidth = screenW;
+    final skinId = context.watch<ShopService>().selectedSkin;
+    final bg = context.watch<ShopService>().selectedBackgroundAsset;
+    final runVel = (currentSpeed / GameConstants.infiniteInitialSpeed).clamp(
+      1.0,
+      3.0,
+    );
+
     return GestureDetector(
       onTap: _jump,
       onVerticalDragStart: (_) => _jump(),
@@ -403,53 +531,44 @@ class _InfiniteModeState extends State<InfiniteMode>
           children: [
             BackgroundParallax(
               isNightMode: isNightMode,
-              customBackground: 'assets/images/background.png',
+              customBackground: bg,
+              scrollOffset: landscapeScroll,
+              parallaxFactor: 0.5,
             ),
-
-            // Nuages défilants
             ScrollingClouds(
-              speed: currentSpeed,
-              isPaused: false,
-              cloudCount: 6,
+              speed: currentSpeed * 55,
+              isPaused: !isGameStarted || isGameOver,
+              cloudCount: 5,
             ),
-            // Dino player
             Positioned(
               left: GamePositions.dinoLeftPosition,
               bottom:
-                  GamePositions.dinoGroundLevel -
+                  GamePositions.dinoGroundLevel +
                   (dinoY * GamePositions.dinoJumpMultiplier),
               child: DinoWidget(
                 dinoY: dinoY,
                 isJumping: isJumping,
                 isHit: isHit,
+                runVelocity: runVel.toDouble(),
                 hasShield: hasShield,
                 hasInvincibility: hasInvincibility,
                 hasSpeedBoost: hasSpeedBoost,
                 hasDoubleCoins: false,
                 hasDamageBoost: false,
                 activePowerUp: _getActivePowerUp(),
+                skinId: skinId,
               ),
             ),
-
-            // Obstacles
             ...obstacleXs.map(
               (x) => Positioned(
-                left:
-                    x *
-                    MediaQuery.of(context).size.width *
-                    GamePositions.obstacleWidthMultiplier,
+                left: x * screenW - 30, // center ~60px cactus on hit X
                 bottom: GamePositions.obstacleGroundLevel,
                 child: const ObstacleWidget(positionX: 0),
               ),
             ),
-
-            // Power-ups
             ...powerUpXs.asMap().entries.map(
               (entry) => Positioned(
-                left:
-                    entry.value *
-                    MediaQuery.of(context).size.width *
-                    GamePositions.powerUpWidthMultiplier,
+                left: entry.value * screenW - 24,
                 bottom: GamePositions.powerUpGroundLevel,
                 child: PowerUpWidget(
                   xPosition: 0,
@@ -468,8 +587,8 @@ class _InfiniteModeState extends State<InfiniteMode>
 
   Widget _buildScoreDisplay() {
     return Positioned(
-      top: 40,
-      left: 20,
+      top: MediaQuery.paddingOf(context).top + 8,
+      left: 16,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -495,40 +614,33 @@ class _InfiniteModeState extends State<InfiniteMode>
   }
 
   Widget _buildPowerUpIndicators() {
+    // Top-right only hosts power-up chips (no pause/badge sharing this corner).
     return Positioned(
-      top: 40,
-      right: 20,
+      top: MediaQuery.paddingOf(context).top + 8,
+      right: 12,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          if (hasShield)
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.8),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text('🛡️', style: TextStyle(fontSize: 20)),
-            ),
-          if (hasSpeedBoost)
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.green.withOpacity(0.8),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text('⚡', style: TextStyle(fontSize: 20)),
-            ),
-          if (hasInvincibility)
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.purple.withOpacity(0.8),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text('💎', style: TextStyle(fontSize: 20)),
-            ),
+          if (hasShield) _chip('🛡️ SHIELD', Colors.blue),
+          if (hasSpeedBoost) _chip('⚡ SPEED', Colors.green),
+          if (hasInvincibility) _chip('💚 INVINCIBLE', Colors.pink),
         ],
+      ),
+    );
+  }
+
+  Widget _chip(String label, Color color) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(color: Colors.white, fontSize: 12),
       ),
     );
   }
@@ -536,15 +648,11 @@ class _InfiniteModeState extends State<InfiniteMode>
   Widget _buildStartButton() {
     return Center(
       child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.black54,
-          padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 15),
-        ),
         onPressed: _startGame,
-        child: const Text(
-          'START GAME',
-          style: TextStyle(fontSize: 18, color: Colors.white),
+        style: ElevatedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
         ),
+        child: const Text('TAP TO START', style: TextStyle(fontSize: 20)),
       ),
     );
   }

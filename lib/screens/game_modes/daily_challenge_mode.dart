@@ -1,18 +1,22 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/game_mode.dart';
 import '../../models/game_state.dart';
 import '../../services/game_service.dart';
 import '../../services/score_service.dart';
+import '../../services/shop_service.dart';
+import '../../utils/game_constants.dart';
+import '../../utils/prefs_keys.dart';
+import '../../utils/sound_manager.dart';
+import '../../widgets/background_parallax.dart';
 import '../../widgets/dino.dart';
-import '../../widgets/obstacle.dart';
 import '../../widgets/game_hud.dart';
 import '../../widgets/game_over_dialog.dart';
-import '../../utils/game_constants.dart';
-import '../../widgets/background_parallax.dart';
-// import '../../utils/sound_manager.dart'; // Décommente si tu as un gestionnaire audio
+import '../../widgets/obstacle.dart';
 
 class DailyChallengeMode extends StatefulWidget {
   const DailyChallengeMode({super.key});
@@ -33,6 +37,8 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
   int _dailySeed = 0;
   String _challengeDescription = '';
   int _attemptsRemaining = 1;
+  bool _gameOverHandled = false;
+  int _lastReward = 0;
 
   @override
   void initState() {
@@ -89,7 +95,7 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
       case ChallengeType.speedFixed:
         return DailyChallengeConfig(
           type: selectedType,
-          fixedSpeed: 0.025 + (random.nextDouble() * 0.015),
+          fixedSpeed: 0.008 + (random.nextDouble() * 0.006),
           obstacleFrequency: 0.02,
           allowDoubleJumps: true,
           timeLimit: null,
@@ -165,11 +171,44 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
     }
   }
 
+  static const int _maxDailyAttempts = 1;
+
+  String _todayKey() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
   Future<void> _checkDailyAttempt() async {
-    // This would check if user has already attempted today
-    // For now, we'll just set it to false
-    _hasAttemptedToday = false;
-    _attemptsRemaining = _hasAttemptedToday ? 0 : 1;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedDate = prefs.getString(PrefsKeys.dailyChallengeDate);
+      final today = _todayKey();
+      if (savedDate != today) {
+        await prefs.setString(PrefsKeys.dailyChallengeDate, today);
+        await prefs.setInt(PrefsKeys.dailyChallengeAttempts, 0);
+        _hasAttemptedToday = false;
+        _attemptsRemaining = _maxDailyAttempts;
+      } else {
+        final used = prefs.getInt(PrefsKeys.dailyChallengeAttempts) ?? 0;
+        _hasAttemptedToday = used >= _maxDailyAttempts;
+        _attemptsRemaining = (_maxDailyAttempts - used).clamp(0, _maxDailyAttempts);
+      }
+    } catch (_) {
+      _hasAttemptedToday = false;
+      _attemptsRemaining = _maxDailyAttempts;
+    }
+  }
+
+  Future<void> _persistAttempt() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final today = _todayKey();
+      await prefs.setString(PrefsKeys.dailyChallengeDate, today);
+      final used = (prefs.getInt(PrefsKeys.dailyChallengeAttempts) ?? 0) + 1;
+      await prefs.setInt(PrefsKeys.dailyChallengeAttempts, used);
+      _hasAttemptedToday = used >= _maxDailyAttempts;
+      _attemptsRemaining = (_maxDailyAttempts - used).clamp(0, _maxDailyAttempts);
+    } catch (_) {}
   }
 
   void _gameStateListener() {
@@ -181,9 +220,21 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
   }
 
   Future<void> _handleGameOver() async {
+    if (_gameOverHandled) return;
+    _gameOverHandled = true;
     _shakeController.forward(from: 0);
-    _hasAttemptedToday = true;
-    _attemptsRemaining = 0;
+    await _persistAttempt();
+
+    final reward = (_gameService.currentScore +
+            GameConstants.dailyChallengeBonusCoins)
+        .clamp(1, GameConstants.dailyChallengeMaxCoins);
+    _lastReward = reward;
+    if (mounted) {
+      await context.read<ShopService>().addCoins(
+            reward,
+            source: 'daily_challenge',
+          );
+    }
 
     await _scoreService.saveScore(
       mode: GameMode.challenge,
@@ -191,6 +242,7 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
       level: _gameService.level,
     );
     if (!mounted) return;
+    SoundManager().playGameOverSound();
     _showGameOverDialog();
   }
 
@@ -205,6 +257,7 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
             bestScore: 0, // Will be updated with actual value
             mode: 'Daily Challenge',
             level: _gameService.level,
+            coinsEarned: _lastReward,
             onReplay: _restartGame,
             onMenu: () {
               Navigator.of(context).pop(); // Close dialog
@@ -220,16 +273,39 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
   Future<void> _restartGame() async {
     if (!mounted) return;
     Navigator.of(context).pop(); // Fermer le dialog
+    if (_attemptsRemaining <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Plus de tentatives aujourd\'hui. Revenez demain !'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+    _gameOverHandled = false;
+    _lastReward = 0;
     await _gameService.reset();
     if (mounted) setState(() {});
   }
 
   void _jump() {
     if (_gameService.state == GameState.ready) {
+      if (_hasAttemptedToday || _attemptsRemaining <= 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Défi déjà tenté aujourd\'hui. Revenez demain !'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
       _gameService.start();
+      SoundManager().initialize();
+      SoundManager().playBackgroundMusic();
     }
     _gameService.jump();
-    // SoundManager.playJump(); // Active si tu utilises un sound manager
+    SoundManager().playJumpSound();
+    HapticFeedback.lightImpact();
   }
 
   @override
@@ -253,7 +329,6 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
             _buildShakeContent(),
             _buildHUD(gameState),
             if (gameState == GameState.ready) _buildStartMessage(),
-            _buildChallengeInfo(),
           ],
         ),
       ),
@@ -261,17 +336,20 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
   }
 
   Widget _buildBackground() {
-    return const BackgroundParallax(
+    return BackgroundParallax(
       isNightMode: false,
-      customBackground: 'assets/images/background.png',
+      customBackground: context.watch<ShopService>().selectedBackgroundAsset,
+      scrollOffset: _gameService.landscapeScroll,
+      parallaxFactor: 0.5,
     );
   }
 
   Widget _buildShakeContent() {
-    final dinoY = _gameService.dinoPosition;
-    final obstaclePosition = _gameService.obstaclePosition;
-    final currentObstacle = _gameService.currentObstacle;
-
+    final skinId = context.watch<ShopService>().selectedSkin;
+    final screenW = MediaQuery.sizeOf(context).width;
+    _gameService.updateScreenWidth(screenW);
+    final runVel =
+        (_gameService.speed / 0.007).clamp(1.0, 3.0);
     return AnimatedBuilder(
       animation: _shakeController,
       builder: (context, child) {
@@ -288,11 +366,13 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
           Positioned(
             left: GamePositions.dinoLeftPosition,
             bottom:
-                GamePositions.dinoGroundLevel -
+                GamePositions.dinoGroundLevel +
                 (_gameService.dinoPosition * GamePositions.dinoJumpMultiplier),
             child: DinoWidget(
               dinoY: _gameService.dinoPosition,
               isJumping: _gameService.isJumping,
+              runVelocity: runVel.toDouble(),
+              skinId: skinId,
             ),
           ),
 
@@ -300,15 +380,14 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
           Positioned(
             left:
                 _gameService.obstaclePosition *
-                MediaQuery.of(context).size.width *
-                GamePositions.obstacleWidthMultiplier,
+                    MediaQuery.of(context).size.width -
+                30,
             bottom: GamePositions.obstacleGroundLevel,
             child: ObstacleWidget(
               positionX: 0,
-              assetPath: _getObstacleAsset(currentObstacle),
+              assetPath: _getObstacleAsset(_gameService.currentObstacle),
             ),
           ),
-          // Power-ups will be added here when power-up system is implemented
         ],
       ),
     );
@@ -320,16 +399,47 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
   }
 
   Widget _buildHUD(GameState gameState) {
-    return GameHUD(
-      score: _gameService.currentScore,
-      bestScore: 0, // Will be updated with actual value
-      level: _gameService.level,
-      mode: GameMode.challenge,
-      gameState: gameState,
-      onPause: _gameService.togglePause,
-      onExit: () {
-        if (mounted) Navigator.pop(context);
-      },
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: GameHUD(
+        score: _gameService.currentScore,
+        bestScore: 0, // Will be updated with actual value
+        level: _gameService.level,
+        mode: GameMode.challenge,
+        gameState: gameState,
+        onPause: _gameService.togglePause,
+        onExit: () {
+          if (mounted) Navigator.pop(context);
+        },
+        // Badge stacks under pause/close inside GameHUD (no separate top-right Positioned).
+        trailingBadge: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.amber.withValues(alpha: 0.9),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                '📅 DAILY',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black,
+                ),
+              ),
+              Text(
+                'Attempts: $_attemptsRemaining',
+                style: const TextStyle(fontSize: 10, color: Colors.black),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -411,36 +521,6 @@ class _DailyChallengeModeState extends State<DailyChallengeMode>
     );
   }
 
-  Widget _buildChallengeInfo() {
-    return Positioned(
-      top: 40,
-      right: 20,
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: Colors.amber.withOpacity(0.8),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            const Text(
-              '📅 DAILY',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
-            ),
-            Text(
-              'Attempts: $_attemptsRemaining',
-              style: const TextStyle(fontSize: 10, color: Colors.black),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 // Challenge configuration classes

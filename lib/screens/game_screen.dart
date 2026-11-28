@@ -7,19 +7,16 @@ import 'dart:ui';
 import '../models/game_mode.dart';
 import '../models/game_state.dart';
 import '../models/obstacle_type.dart';
-import '../models/power_up_type.dart';
 import '../models/sound_type.dart';
 import '../services/game_service.dart';
 import '../services/power_up_service.dart';
 import '../services/sound_service.dart';
-import '../services/ad_service.dart';
 import '../utils/game_constants.dart';
 import '../widgets/background_parallax.dart';
 import '../widgets/dino.dart';
 import '../widgets/game_hud.dart';
 import '../widgets/game_over_dialog.dart';
 import '../widgets/obstacle.dart';
-import '../utils/animations.dart';
 import '../services/score_service.dart';
 import '../widgets/cloud.dart';
 
@@ -149,9 +146,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     // Notifier que les scores ont été mis à jour
     _notifyScoreUpdate();
 
-    // Afficher une publicité interstitielle après un délai
-    final adService = context.read<AdService>();
-    adService.showInterstitialAdAfterDelay(const Duration(seconds: 2));
+    // Interstitial is triggered by GameOverDialog (centralized).
 
     if (!mounted) return;
 
@@ -363,7 +358,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           decoration: BoxDecoration(
             gradient: RadialGradient(
               colors: [
-                Colors.yellow.withOpacity(_powerUpEffectController.value * 0.2),
+                Colors.yellow.withValues(alpha: _powerUpEffectController.value * 0.2),
                 Colors.transparent,
               ],
               radius: 1.5,
@@ -394,7 +389,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     return Positioned.fill(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 3.0, sigmaY: 3.0),
-        child: Container(color: Colors.black.withOpacity(0.2)),
+        child: Container(color: Colors.black.withValues(alpha: 0.2)),
       ),
     );
   }
@@ -404,11 +399,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       case ObstacleType.cactus:
         return 'assets/images/cactus.png';
       case ObstacleType.bird:
-        return 'assets/images/perodac.png'; // Using cactus for now, replace with bird.png when available
+        return 'assets/images/perodac.png';
       case ObstacleType.rock:
-        return 'assets/images/rock.png'; // Using cactus for now, replace with rock.png when available
-      default:
-        return 'assets/images/cactus.png';
+        return 'assets/images/rock.png';
     }
   }
 }

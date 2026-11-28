@@ -1,14 +1,12 @@
 //lib/screens/home_screen.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../services/settings_service.dart';
 import '../services/shop_service.dart';
 import '../services/score_service.dart';
 import '../services/ad_service.dart';
 import '../utils/game_constants.dart';
 import '../widgets/ad_banner.dart';
-import 'game_screen.dart';
+import 'game_mode_service.dart';
 import 'settings_screen.dart';
 import 'shop_screen.dart';
 import 'about_screen.dart';
@@ -108,10 +106,12 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _navigateToGame(GameMode mode) {
+    final modeService = context.read<GameModeService>();
+    modeService.selectMode(mode);
     Navigator.push(
       context,
       PageRouteBuilder(
-        pageBuilder: (_, __, ___) => GameScreen(mode: mode),
+        pageBuilder: (_, __, ___) => modeService.getCurrentGameScreen(),
         transitionsBuilder: (_, animation, __, child) {
           return FadeTransition(opacity: animation, child: child);
         },
@@ -130,50 +130,6 @@ class _HomeScreenState extends State<HomeScreen>
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const ShopScreen()),
-    );
-  }
-
-  void _showBestScoreDialog() {
-    showDialog(
-      context: context,
-      builder:
-          (_) => AlertDialog(
-            backgroundColor: Colors.black87,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Colors.greenAccent, width: 2),
-            ),
-            title: const Text(
-              'Meilleur Score',
-              style: TextStyle(color: Colors.greenAccent),
-              textAlign: TextAlign.center,
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.emoji_events, size: 50, color: Colors.amber),
-                const SizedBox(height: 16),
-                Text(
-                  '🏆 $_bestScore points',
-                  style: const TextStyle(fontSize: 24, color: Colors.white),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-            actionsAlignment: MainAxisAlignment.center,
-            actions: [
-              ElevatedButton(
-                onPressed: () => Navigator.pop(context),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green.shade800,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Text('Fermer'),
-              ),
-            ],
-          ),
     );
   }
 
@@ -201,7 +157,7 @@ class _HomeScreenState extends State<HomeScreen>
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.amber.withOpacity(0.2),
+                      color: Colors.amber.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: Colors.amber, width: 2),
                     ),
@@ -349,8 +305,8 @@ class _HomeScreenState extends State<HomeScreen>
                                     decoration: BoxDecoration(
                                       color:
                                           index == 0
-                                              ? Colors.amber.withOpacity(0.3)
-                                              : Colors.grey.withOpacity(0.2),
+                                              ? Colors.amber.withValues(alpha: 0.3)
+                                              : Colors.grey.withValues(alpha: 0.2),
                                       borderRadius: BorderRadius.circular(8),
                                       border: Border.all(
                                         color:
@@ -517,9 +473,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.watch<SettingsService>();
     final shopService = context.watch<ShopService>();
-    final isDarkMode = settings.isDarkMode;
 
     return Scaffold(
       body: Container(

@@ -17,21 +17,18 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late SettingsService _settingsService;
-  late SoundService _soundService;
   bool _isResetting = false;
 
   @override
   void initState() {
     super.initState();
     _settingsService = context.read<SettingsService>();
-    _soundService = Provider.of<SoundService>(context, listen: false);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _settingsService = context.read<SettingsService>();
-    _soundService = context.read<SoundService>();
   }
 
   @override
@@ -252,23 +249,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ) ??
         false;
 
-    if (confirmed && mounted) {
+    if (confirmed && context.mounted) {
       setState(() => _isResetting = true);
       try {
         await _settingsService.resetAllProgress();
-        if (mounted) {
+        if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Progression réinitialisée')),
           );
         }
       } catch (e) {
-        if (mounted) {
+        if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Échec de la réinitialisation')),
           );
         }
       } finally {
-        if (mounted) {
+        if (context.mounted) {
           setState(() => _isResetting = false);
         }
       }

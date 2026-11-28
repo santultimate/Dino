@@ -58,7 +58,6 @@ class GameModeService with ChangeNotifier {
       case GameMode.hardcore:
         return const hardcore.HardcoreMode();
     }
-    throw UnimplementedError('Unknown game mode: $_selectedMode');
   }
 
   String getModeDescription(GameMode mode) {
@@ -72,7 +71,6 @@ class GameModeService with ChangeNotifier {
       case GameMode.hardcore:
         return 'Difficulté maximale, un seul essai\nRecord: ${_highScores[GameMode.hardcore] ?? 0}';
     }
-    throw UnimplementedError('Unknown game mode: $mode');
   }
 
   IconData getModeIcon(GameMode mode) {
@@ -86,7 +84,6 @@ class GameModeService with ChangeNotifier {
       case GameMode.hardcore:
         return Icons.whatshot;
     }
-    throw UnimplementedError('Unknown game mode: $mode');
   }
 
   Color getModeColor(GameMode mode) {
@@ -100,6 +97,5 @@ class GameModeService with ChangeNotifier {
       case GameMode.hardcore:
         return Colors.red;
     }
-    throw UnimplementedError('Unknown game mode: $mode');
   }
 }

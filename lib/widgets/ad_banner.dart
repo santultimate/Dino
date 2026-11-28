@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../services/ad_service.dart';
 
 class AdBanner extends StatefulWidget {
@@ -18,53 +19,51 @@ class AdBanner extends StatefulWidget {
 }
 
 class _AdBannerState extends State<AdBanner> {
-  bool _isLoaded = false;
-
   @override
   void initState() {
     super.initState();
-    _loadBannerAd();
+    _load();
+    widget.adService.addListener(_onAdServiceChanged);
   }
 
-  void _loadBannerAd() {
-    if (!widget.adService.isInitialized) return;
+  @override
+  void didUpdateWidget(covariant AdBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.adService != widget.adService) {
+      oldWidget.adService.removeListener(_onAdServiceChanged);
+      widget.adService.addListener(_onAdServiceChanged);
+      _load();
+    }
+  }
 
-    // Simulation du chargement
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) {
-        setState(() {
-          _isLoaded = true;
-        });
-      }
-    });
+  void _onAdServiceChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _load() async {
+    if (!widget.adService.adsEnabled) return;
+    await widget.adService.loadBannerAd();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.adService.removeListener(_onAdServiceChanged);
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.adService.isInitialized || !_isLoaded) {
-      return Container(
-        height: widget.height ?? 50,
-        margin: widget.margin,
-        decoration: BoxDecoration(
-          color: Colors.grey[300],
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: const Center(
-          child: Text(
-            'Publicité',
-            style: TextStyle(
-              color: Colors.grey,
-              fontSize: 12,
-            ),
-          ),
-        ),
-      );
+    if (!widget.adService.adsEnabled) {
+      return const SizedBox.shrink();
     }
 
+    final height = widget.height ?? 50;
     return Container(
-      height: widget.height ?? 50,
+      height: height,
       margin: widget.margin,
-      child: widget.adService.createBannerAd(),
+      alignment: Alignment.center,
+      child: widget.adService.createBannerAd(height: height),
     );
   }
-} 
+}

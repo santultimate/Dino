@@ -78,13 +78,13 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
             ),
             child: TabBar(
               controller: _tabController,
               indicator: BoxDecoration(
-                color: Colors.blue.withOpacity(0.3),
+                color: Colors.blue.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(12),
               ),
               labelColor: Colors.white,
@@ -131,13 +131,13 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
             Icon(
               Icons.emoji_events_outlined,
               size: 64,
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
             ),
             const SizedBox(height: 16),
             Text(
               'Aucun score enregistré',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
                 fontSize: 18,
               ),
             ),
@@ -145,7 +145,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
             Text(
               'Jouez pour établir des records !',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.5),
+                color: Colors.white.withValues(alpha: 0.5),
                 fontSize: 14,
               ),
             ),
@@ -169,8 +169,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                   isTopThree
                       ? _getTopThreeColors(index)
                       : [
-                        Colors.white.withOpacity(0.1),
-                        Colors.white.withOpacity(0.05),
+                        Colors.white.withValues(alpha: 0.1),
+                        Colors.white.withValues(alpha: 0.05),
                       ],
             ),
             borderRadius: BorderRadius.circular(12),
@@ -190,7 +190,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                 color:
                     isTopThree
                         ? _getTopThreeBorderColor(index)
-                        : Colors.blue.withOpacity(0.3),
+                        : Colors.blue.withValues(alpha: 0.3),
                 shape: BoxShape.circle,
               ),
               child: Center(
@@ -230,14 +230,14 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
             subtitle: Text(
               'Niveau: ${score['level']} • ${_formatDate(score['date'])}',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
                 fontSize: 12,
               ),
             ),
             trailing: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.3),
+                color: Colors.blue.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
@@ -258,13 +258,13 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
   List<Color> _getTopThreeColors(int index) {
     switch (index) {
       case 0: // 1er
-        return [Colors.amber.withOpacity(0.3), Colors.amber.withOpacity(0.1)];
+        return [Colors.amber.withValues(alpha: 0.3), Colors.amber.withValues(alpha: 0.1)];
       case 1: // 2ème
-        return [Colors.grey.withOpacity(0.3), Colors.grey.withOpacity(0.1)];
+        return [Colors.grey.withValues(alpha: 0.3), Colors.grey.withValues(alpha: 0.1)];
       case 2: // 3ème
-        return [Colors.orange.withOpacity(0.3), Colors.orange.withOpacity(0.1)];
+        return [Colors.orange.withValues(alpha: 0.3), Colors.orange.withValues(alpha: 0.1)];
       default:
-        return [Colors.white.withOpacity(0.1), Colors.white.withOpacity(0.05)];
+        return [Colors.white.withValues(alpha: 0.1), Colors.white.withValues(alpha: 0.05)];
     }
   }
 

@@ -29,7 +29,7 @@ class AboutScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(20),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.green.withOpacity(0.3),
+                          color: Colors.green.withValues(alpha: 0.3),
                           blurRadius: 10,
                           offset: const Offset(0, 5),
                         ),
@@ -231,9 +231,9 @@ class AboutScreen extends StatelessWidget {
                     SizedBox(height: 12),
                     Text(
                       '• Développé avec Flutter\n'
-                      '• Moteur de jeu Flame\n'
-                      '• Base de données Firebase\n'
-                      '• Publicités Google Mobile Ads\n'
+                      '• Boucle de jeu native (Timer / widgets)\n'
+                      '• Scores locaux (SharedPreferences)\n'
+                      '• Audio via audioplayers\n'
                       '• Compatible iOS et Android',
                       style: TextStyle(fontSize: 16),
                     ),

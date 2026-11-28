@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../models/shop_item.dart';
+
 import '../models/purchase_status.dart';
+import '../models/shop_item.dart';
+import '../services/iap_service.dart';
 import '../services/shop_service.dart';
+import '../utils/iap_config.dart';
 
 class ShopScreen extends StatelessWidget {
   const ShopScreen({super.key});
@@ -10,6 +13,7 @@ class ShopScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shopService = Provider.of<ShopService>(context);
+    final iap = Provider.of<IapService>(context);
 
     return Scaffold(
       backgroundColor: Colors.grey[900],
@@ -20,6 +24,16 @@ class ShopScreen extends StatelessWidget {
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         actions: [
+          if (iap.removeAdsOwned)
+            const Padding(
+              padding: EdgeInsets.only(right: 4),
+              child: Chip(
+                label: Text('Sans pubs', style: TextStyle(fontSize: 11)),
+                backgroundColor: Colors.green,
+                labelStyle: TextStyle(color: Colors.white),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
           Container(
             margin: const EdgeInsets.all(8.0),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -58,6 +72,29 @@ class ShopScreen extends StatelessWidget {
               : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  if (iap.isStarterPackOfferActive &&
+                      !iap.starterPackPurchased)
+                    _StarterPackBanner(iap: iap),
+                  if (!iap.isAvailable)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'Store indisponible (simulateur). Les achats réels '
+                        'nécessitent un appareil / compte de test.',
+                        style: TextStyle(
+                          color: Colors.orange.shade200,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  TextButton.icon(
+                    onPressed: iap.isAvailable ? () => iap.restorePurchases() : null,
+                    icon: const Icon(Icons.restore, color: Colors.white70),
+                    label: const Text(
+                      'Restaurer les achats',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                  ),
                   _buildCategorySection(
                     context,
                     shopService,
@@ -68,7 +105,7 @@ class ShopScreen extends StatelessWidget {
                     context,
                     shopService,
                     ShopItemType.powerUp,
-                    '⚡ Power-ups',
+                    '⚡ Power-ups (consommables)',
                   ),
                   _buildCategorySection(
                     context,
@@ -80,7 +117,13 @@ class ShopScreen extends StatelessWidget {
                     context,
                     shopService,
                     ShopItemType.currencyPack,
-                    '💰 Packs de Pièces',
+                    '💰 Packs de Pièces (IAP)',
+                  ),
+                  _buildCategorySection(
+                    context,
+                    shopService,
+                    ShopItemType.other,
+                    '⭐ Offres spéciales',
                   ),
                 ],
               ),
@@ -93,7 +136,20 @@ class ShopScreen extends StatelessWidget {
     ShopItemType type,
     String categoryName,
   ) {
-    final items = shopService.getItemsByType(type);
+    var items = shopService.getItemsByType(type);
+    final iap = context.read<IapService>();
+
+    if (type == ShopItemType.other) {
+      items = items.where((item) {
+        if (item.id == 'starter_pack') {
+          return iap.isStarterPackOfferActive && !iap.starterPackPurchased;
+        }
+        if (item.id == 'remove_ads') {
+          return !iap.removeAdsOwned;
+        }
+        return true;
+      }).toList();
+    }
 
     if (items.isEmpty) return const SizedBox.shrink();
 
@@ -119,7 +175,7 @@ class ShopScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 200,
+          height: 210,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             itemCount: items.length,
@@ -134,6 +190,92 @@ class ShopScreen extends StatelessWidget {
   }
 }
 
+class _StarterPackBanner extends StatelessWidget {
+  final IapService iap;
+
+  const _StarterPackBanner({required this.iap});
+
+  @override
+  Widget build(BuildContext context) {
+    final remaining = iap.starterPackRemaining;
+    final hours = remaining?.inHours ?? 0;
+    final mins = (remaining?.inMinutes ?? 0) % 60;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Colors.deepOrange.shade800, Colors.amber.shade800],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.amber, width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '🎁 Pack Starter — offre limitée',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '300 pièces + power-ups · ${iap.priceLabel(IapConfig.starterPack)}',
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+          ),
+          Text(
+            'Expire dans ${hours}h ${mins}m',
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
+          ),
+          const SizedBox(height: 10),
+          ElevatedButton(
+            onPressed: () => _buyIap(context, IapConfig.starterPack),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: Colors.deepOrange.shade900,
+            ),
+            child: const Text('Acheter maintenant'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _buyIap(BuildContext context, String productId) async {
+  final iap = context.read<IapService>();
+  final result = await iap.buy(productId);
+  if (!context.mounted) return;
+
+  final msg = switch (result) {
+    IapPurchaseResult.success => 'Achat réussi !',
+    IapPurchaseResult.pending => 'Achat en cours…',
+    IapPurchaseResult.storeUnavailable =>
+      'Store indisponible (simulateur). Configurez les produits IAP sur un appareil.',
+    IapPurchaseResult.productUnavailable =>
+      'Produit introuvable. Vérifiez les IDs Play/App Store.',
+    IapPurchaseResult.alreadyOwned => 'Déjà possédé / restauré.',
+    IapPurchaseResult.cancelled => 'Achat annulé.',
+    IapPurchaseResult.error => iap.lastError ?? 'Erreur lors de l\'achat.',
+  };
+
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(msg),
+      backgroundColor:
+          result == IapPurchaseResult.pending ||
+                  result == IapPurchaseResult.success ||
+                  result == IapPurchaseResult.alreadyOwned
+              ? Colors.green
+              : Colors.red,
+    ),
+  );
+}
+
 class _ShopItemCard extends StatelessWidget {
   final ShopItem item;
 
@@ -142,12 +284,41 @@ class _ShopItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shopService = Provider.of<ShopService>(context);
-    final isOwned = shopService.isItemOwned(item.id);
-    final isSelected = shopService.selectedSkin == item.id;
+    final iap = Provider.of<IapService>(context);
+    final isPowerUp = item.type == ShopItemType.powerUp;
+    final invCount = isPowerUp ? shopService.inventoryCountFor(item.id) : 0;
+    final isOwned = !isPowerUp &&
+        (item.id == 'remove_ads'
+            ? iap.removeAdsOwned
+            : item.id == 'starter_pack'
+            ? iap.starterPackPurchased
+            : shopService.isItemOwned(item.id));
+    final isSelected =
+        shopService.selectedSkin == item.id ||
+        shopService.selectedBackground == item.id;
+
+    final priceText = item.isIap
+        ? iap.priceLabel(item.iapProductId!)
+        : isOwned
+        ? (isSelected ? 'ÉQUIPÉ' : 'POSSÉDÉ')
+        : isPowerUp
+        ? '${item.price} 💰 (x${(item.effectParameters?['inventory_qty'] as int?) ?? 1})'
+        : '${item.price} 💰';
 
     return GestureDetector(
       onTap: () async {
-        if (isOwned) {
+        if (item.isIap) {
+          if (isOwned) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Déjà possédé.')),
+            );
+            return;
+          }
+          await _buyIap(context, item.iapProductId!);
+          return;
+        }
+
+        if (isOwned && !isPowerUp) {
           await shopService.selectItem(item.id);
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -162,7 +333,7 @@ class _ShopItemCard extends StatelessWidget {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(_purchaseMessage(result)),
+                content: Text(_purchaseMessage(result, invCount)),
                 backgroundColor:
                     result == PurchaseStatus.success
                         ? Colors.green
@@ -189,7 +360,7 @@ class _ShopItemCard extends StatelessWidget {
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.3),
+              color: Colors.black.withValues(alpha: 0.3),
               blurRadius: 8,
               offset: const Offset(0, 4),
             ),
@@ -201,7 +372,6 @@ class _ShopItemCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Image de l'item
                 Container(
                   height: 60,
                   width: 60,
@@ -211,29 +381,10 @@ class _ShopItemCard extends StatelessWidget {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.asset(
-                      item.iconAsset,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return Container(
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade600,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.image,
-                            color: Colors.white,
-                            size: 30,
-                          ),
-                        );
-                      },
-                    ),
+                    child: _shopIcon(item),
                   ),
                 ),
-
                 const SizedBox(height: 8),
-
-                // Nom de l'item
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: Text(
@@ -248,24 +399,20 @@ class _ShopItemCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-
                 const SizedBox(height: 4),
-
-                // Description
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: Text(
-                    item.description,
+                    isPowerUp
+                        ? '${item.description}\nStock: $invCount'
+                        : item.description,
                     style: const TextStyle(fontSize: 10, color: Colors.white70),
                     textAlign: TextAlign.center,
-                    maxLines: 2,
+                    maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-
                 const SizedBox(height: 8),
-
-                // Prix ou statut
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -273,13 +420,17 @@ class _ShopItemCard extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color:
-                        isOwned ? Colors.green.shade700 : Colors.amber.shade700,
+                        isOwned
+                            ? Colors.green.shade700
+                            : item.isIap
+                            ? Colors.blue.shade700
+                            : Colors.amber.shade700,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    isOwned
+                    isOwned && !item.isIap && !isPowerUp
                         ? (isSelected ? 'ÉQUIPÉ' : 'POSSÉDÉ')
-                        : '${item.price} 💰',
+                        : priceText,
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
@@ -289,8 +440,6 @@ class _ShopItemCard extends StatelessWidget {
                 ),
               ],
             ),
-
-            // Badge "Nouveau" en haut à droite
             if (item.isNew)
               Positioned(
                 top: 8,
@@ -320,16 +469,39 @@ class _ShopItemCard extends StatelessWidget {
     );
   }
 
-  String _purchaseMessage(PurchaseStatus status) {
+  Widget _shopIcon(ShopItem item) {
+    return Image.asset(
+      item.iconAsset,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) {
+        return Container(
+          decoration: BoxDecoration(
+            color: Colors.grey.shade600,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(Icons.image, color: Colors.white, size: 30),
+        );
+      },
+    );
+  }
+
+  String _purchaseMessage(PurchaseStatus status, int invBefore) {
     switch (status) {
       case PurchaseStatus.success:
-        return 'Achat réussi ! ${item.name} ajouté à votre collection.';
+        return item.type == ShopItemType.powerUp
+            ? '${item.name} ajouté à l\'inventaire !'
+            : 'Achat réussi ! ${item.name} ajouté.';
       case PurchaseStatus.alreadyOwned:
         return 'Vous possédez déjà ${item.name}.';
       case PurchaseStatus.notEnoughCoins:
         return 'Pièces insuffisantes. Il vous faut ${item.price} pièces.';
+      case PurchaseStatus.requiresIap:
+        return 'Cet article nécessite un achat réel (IAP).';
+      case PurchaseStatus.storeUnavailable:
+        return 'Store indisponible.';
+      case PurchaseStatus.pending:
+        return 'Achat en cours…';
       case PurchaseStatus.failed:
-      default:
         return 'Erreur lors de l\'achat. Veuillez réessayer.';
     }
   }

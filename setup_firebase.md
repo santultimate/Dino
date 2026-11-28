@@ -11,7 +11,7 @@
 ## Étape 2 : Ajouter l'application Android
 
 1. Dans la console Firebase, cliquez sur l'icône Android
-2. Package name : `com.example.dino_game_v2`
+2. Package name : `com.santultimate.dinogame`
 3. App nickname : `Dino Game V2`
 4. Téléchargez `google-services.json`
 5. Placez-le dans `android/app/google-services.json`
@@ -19,7 +19,7 @@
 ## Étape 3 : Ajouter l'application iOS
 
 1. Dans la console Firebase, cliquez sur l'icône iOS
-2. Bundle ID : `com.example.dinoGameV2`
+2. Bundle ID : `com.santultimate.dinogame`
 3. App nickname : `Dino Game V2`
 4. Téléchargez `GoogleService-Info.plist`
 5. Placez-le dans `ios/Runner/GoogleService-Info.plist`

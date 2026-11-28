@@ -88,7 +88,7 @@ class _PowerUpWidgetState extends State<PowerUpWidget>
             decoration: BoxDecoration(
               boxShadow: [
                 BoxShadow(
-                  color: Colors.yellow.withOpacity(0.6),
+                  color: Colors.yellow.withValues(alpha: 0.6),
                   blurRadius: 8,
                   spreadRadius: 2,
                 ),
