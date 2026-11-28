@@ -364,12 +364,12 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: Colors.red.withOpacity(0.8),
+                                  color: Colors.red.withValues(alpha: 0.8),
                                   width: 2,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.red.withOpacity(0.4),
+                                    color: Colors.red.withValues(alpha: 0.4),
                                     blurRadius: 15,
                                     spreadRadius: 3,
                                   ),
@@ -385,12 +385,12 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: Colors.blue.withOpacity(0.8),
+                                  color: Colors.blue.withValues(alpha: 0.8),
                                   width: 3,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.blue.withOpacity(0.3),
+                                    color: Colors.blue.withValues(alpha: 0.3),
                                     blurRadius: 10,
                                     spreadRadius: 2,
                                   ),
@@ -406,12 +406,12 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: Colors.purple.withOpacity(0.8),
+                                  color: Colors.purple.withValues(alpha: 0.8),
                                   width: 2,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.purple.withOpacity(0.4),
+                                    color: Colors.purple.withValues(alpha: 0.4),
                                     blurRadius: 15,
                                     spreadRadius: 3,
                                   ),
@@ -538,7 +538,7 @@ class _DinoWidgetState extends State<DinoWidget> with TickerProviderStateMixin {
         top: y - 6,
         child: Opacity(
           opacity: 0.8 - (i * 0.08),
-          child: Icon(icon, color: color.withOpacity(0.7), size: 12),
+          child: Icon(icon, color: color.withValues(alpha: 0.7), size: 12),
         ),
       );
     });

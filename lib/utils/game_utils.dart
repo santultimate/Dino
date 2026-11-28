@@ -71,8 +71,8 @@ class GameUtils {
       end: isVertical ? Alignment.bottomCenter : Alignment.centerRight,
       colors: [
         baseColor,
-        baseColor.withOpacity(0.7),
-        baseColor.withOpacity(0.4),
+        baseColor.withValues(alpha: 0.7),
+        baseColor.withValues(alpha: 0.4),
       ],
     );
   }

@@ -2,15 +2,11 @@ import 'dart:math';
 import '../models/game_mode.dart';
 
 class DifficultyManager {
-  static const int _baseLevel = 1;
-  static const double _baseSpeed = 0.006;
   static const double _maxSpeed = 0.02;
-  static const int _maxLevel = 100;
 
   /// Calcule la vitesse actuelle basée sur le niveau
   static double getCurrentSpeed(int level, GameMode mode) {
     double baseSpeed = _getBaseSpeedForMode(mode);
-    double speedIncrement = _getSpeedIncrementForMode(mode);
     
     // Formule progressive : vitesse augmente de manière logarithmique
     double speedMultiplier = 1.0 + (log(level + 1) / log(2)) * 0.3;
@@ -95,19 +91,6 @@ class DifficultyManager {
         return 0.007;
       case GameMode.hardcore:
         return 0.012;
-    }
-  }
-
-  static double _getSpeedIncrementForMode(GameMode mode) {
-    switch (mode) {
-      case GameMode.infinite:
-        return 0.00035;
-      case GameMode.timeAttack:
-        return 0.001;
-      case GameMode.challenge:
-        return 0.0005;
-      case GameMode.hardcore:
-        return 0.002;
     }
   }
 

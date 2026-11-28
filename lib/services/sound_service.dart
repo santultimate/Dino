@@ -185,36 +185,33 @@ class SoundService with ChangeNotifier {
 
   Future<void> playEffect(String fileName) async {
     try {
-      // Arrêter l'effet précédent s'il existe
-      _effectPlayers[fileName]?.stop();
+      // One reusable low-latency player per effect: avoids allocating (and
+      // leaking) a native player on every jump/coin.
+      final player = _effectPlayers.putIfAbsent(fileName, () {
+        final p = AudioPlayer();
+        p.setPlayerMode(PlayerMode.lowLatency);
+        p.setReleaseMode(ReleaseMode.stop);
+        return p;
+      });
 
-      final player = AudioPlayer();
-      _effectPlayers[fileName] = player;
-
+      await player.stop();
       await player.setVolume(_effectsVolume);
       await player.play(AssetSource('sounds/$fileName'));
-
-      player.onPlayerComplete.listen((_) {
-        player.dispose();
-        _effectPlayers.remove(fileName);
-      });
     } catch (e) {
       if (kDebugMode) print('⚠️ Error playing effect $fileName: $e');
     }
   }
 
+  /// The service is an app-lifetime singleton: Provider must not dispose it
+  /// (it is registered with `ChangeNotifierProvider.value`).
   @override
-  Future<void> dispose() async {
-    try {
-      await _bgPlayer.dispose();
-      for (final player in _effectPlayers.values) {
-        await player.dispose();
-      }
-      _effectPlayers.clear();
-      _isInitialized = false;
-      if (kDebugMode) print('🔇 SoundService disposed');
-    } catch (e) {
-      if (kDebugMode) print('⚠️ Error disposing SoundService: $e');
+  void dispose() {
+    _bgPlayer.dispose();
+    for (final player in _effectPlayers.values) {
+      player.dispose();
     }
+    _effectPlayers.clear();
+    _isInitialized = false;
+    super.dispose();
   }
 }

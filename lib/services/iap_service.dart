@@ -124,7 +124,7 @@ class IapService with ChangeNotifier {
   Future<void> _queryProducts() async {
     final response = await _iap.queryProductDetails(IapConfig.allProductIds);
     if (response.error != null && kDebugMode) {
-      print('🛒 queryProductDetails error: ${response.error}');
+      debugPrint('🛒 queryProductDetails error: ${response.error}');
     }
     _products
       ..clear()

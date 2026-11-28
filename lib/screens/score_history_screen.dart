@@ -103,12 +103,12 @@ class _ScoreHistoryScreenState extends State<ScoreHistoryScreen> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Colors.blue.withOpacity(0.3),
-            Colors.purple.withOpacity(0.3),
+            Colors.blue.withValues(alpha: 0.3),
+            Colors.purple.withValues(alpha: 0.3),
           ],
         ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.blue.withOpacity(0.5), width: 2),
+        border: Border.all(color: Colors.blue.withValues(alpha: 0.5), width: 2),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -180,8 +180,8 @@ class _ScoreHistoryScreenState extends State<ScoreHistoryScreen> {
                   isTopThree
                       ? _getTopThreeColors(index)
                       : [
-                        Colors.white.withOpacity(0.1),
-                        Colors.white.withOpacity(0.05),
+                        Colors.white.withValues(alpha: 0.1),
+                        Colors.white.withValues(alpha: 0.05),
                       ],
             ),
             borderRadius: BorderRadius.circular(12),
@@ -201,7 +201,7 @@ class _ScoreHistoryScreenState extends State<ScoreHistoryScreen> {
                 color:
                     isTopThree
                         ? _getTopThreeBorderColor(index)
-                        : Colors.blue.withOpacity(0.3),
+                        : Colors.blue.withValues(alpha: 0.3),
                 shape: BoxShape.circle,
               ),
               child: Center(
@@ -244,14 +244,14 @@ class _ScoreHistoryScreenState extends State<ScoreHistoryScreen> {
                 Text(
                   'Niveau: ${score['level']}',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.7),
+                    color: Colors.white.withValues(alpha: 0.7),
                     fontSize: 12,
                   ),
                 ),
                 Text(
                   _formatDate(score['date']),
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.5),
+                    color: Colors.white.withValues(alpha: 0.5),
                     fontSize: 11,
                   ),
                 ),
@@ -260,7 +260,7 @@ class _ScoreHistoryScreenState extends State<ScoreHistoryScreen> {
             trailing: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.3),
+                color: Colors.blue.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
@@ -283,12 +283,12 @@ class _ScoreHistoryScreenState extends State<ScoreHistoryScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.history, size: 64, color: Colors.white.withOpacity(0.5)),
+          Icon(Icons.history, size: 64, color: Colors.white.withValues(alpha: 0.5)),
           const SizedBox(height: 16),
           Text(
             'Aucun historique disponible',
             style: TextStyle(
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               fontSize: 18,
             ),
           ),
@@ -296,7 +296,7 @@ class _ScoreHistoryScreenState extends State<ScoreHistoryScreen> {
           Text(
             'Jouez pour créer votre historique !',
             style: TextStyle(
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
               fontSize: 14,
             ),
           ),
@@ -319,13 +319,13 @@ class _ScoreHistoryScreenState extends State<ScoreHistoryScreen> {
   List<Color> _getTopThreeColors(int index) {
     switch (index) {
       case 0: // 1er
-        return [Colors.amber.withOpacity(0.3), Colors.amber.withOpacity(0.1)];
+        return [Colors.amber.withValues(alpha: 0.3), Colors.amber.withValues(alpha: 0.1)];
       case 1: // 2ème
-        return [Colors.grey.withOpacity(0.3), Colors.grey.withOpacity(0.1)];
+        return [Colors.grey.withValues(alpha: 0.3), Colors.grey.withValues(alpha: 0.1)];
       case 2: // 3ème
-        return [Colors.orange.withOpacity(0.3), Colors.orange.withOpacity(0.1)];
+        return [Colors.orange.withValues(alpha: 0.3), Colors.orange.withValues(alpha: 0.1)];
       default:
-        return [Colors.white.withOpacity(0.1), Colors.white.withOpacity(0.05)];
+        return [Colors.white.withValues(alpha: 0.1), Colors.white.withValues(alpha: 0.05)];
     }
   }
 

@@ -6,29 +6,29 @@
 |--------|--------|
 | Banner (home / settings) | **Android production** (`useProductionAds`); debug uses Google test unit IDs |
 | Interstitial (post-run) | **Android production**; debug uses Google test unit IDs |
-| Rewarded (coins / revive) | Google **test** unit IDs until you create the AdMob unit |
-| Coin packs | IAP consumables |
+| Rewarded (coins / revive) | **Android production** wired; debug uses Google test unit IDs |
+| Coin packs | IAP consumables (code ready — create products in Play Console) |
 | Remove ads | IAP non-consumable (~€3.99 positioning) |
 | Starter pack | Time-limited IAP (48h from first open) |
 | Soft currency | Single `CoinService` → `PrefsKeys.coins` |
 | Power-ups | Consumable inventory (`PowerUpService`) |
-| Analytics | Local stub (`AnalyticsService`) — Firebase TODO |
+| Analytics | Firebase Analytics when `Firebase.initializeApp` succeeds |
 
 ## Production checklist (fill before store release)
 
 1. **AdMob**
-   - **Done (Android):** App ID in `AndroidManifest.xml` + banner + interstitial in `ad_config.dart` (`useProductionAds = true`).
-   - **Still TODO — create these AdMob units, then paste IDs into empty constants in `lib/utils/ad_config.dart`:**
-     - Android **Rewarded** → `kProductionAndroidRewarded`
-     - iOS **App ID** → `Info.plist` `GADApplicationIdentifier` + `kProductionIosAppId` (iOS needs its own App ID)
+   - **Done (Android):** App ID + banner + interstitial + rewarded in `ad_config.dart` / Manifest (`useProductionAds = true`).
+   - **Still TODO — iOS:**
+     - iOS **App ID** → `Info.plist` `GADApplicationIdentifier` + `kProductionIosAppId`
      - iOS Banner / Interstitial / Rewarded → matching `kProductionIos*` constants
-   - Empty production placeholders intentionally fall back to Google test unit IDs (never request fake/missing prod IDs).
+   - Empty production placeholders intentionally fall back to Google test unit IDs.
 2. **IAP**
    - Create products in Play Console / App Store Connect matching `lib/utils/iap_config.dart` IDs:
      - `dino_coins_100`, `dino_coins_500`, `dino_coins_1000`
      - `dino_remove_ads`, `dino_starter_pack`
-3. **Firebase Analytics** (optional)
-   - Re-enable Firebase in `main.dart`, plug into `AnalyticsService.logEvent`.
+3. **Firebase Analytics**
+   - **Done (Android):** `google-services.json` + `Firebase.initializeApp` + `AnalyticsService` → Firebase.
+   - **Still TODO — iOS:** `GoogleService-Info.plist`.
 4. **Privacy**
    - Keep `PRIVACY_POLICY.md` aligned with live Ads / IAP / Analytics.
 

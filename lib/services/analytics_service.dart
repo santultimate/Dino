@@ -1,26 +1,23 @@
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/prefs_keys.dart';
 
-/// Lightweight analytics facade.
-///
-/// Logs locally (and to debug console). Swap the body of [logEvent] for
-/// Firebase Analytics once `google-services.json` / Firebase init is ready.
-///
-/// TODO(firebase): Wire `FirebaseAnalytics.instance.logEvent` when Firebase
-/// is re-enabled in main.dart.
+/// Analytics facade: local prefs + Firebase Analytics when enabled.
 class AnalyticsService {
   AnalyticsService._();
   static final AnalyticsService instance = AnalyticsService._();
 
   bool _initialized = false;
+  bool _firebaseEnabled = false;
   int _dauDays = 0;
 
   int get dauDaysTracked => _dauDays;
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool firebaseEnabled = false}) async {
     if (_initialized) return;
+    _firebaseEnabled = firebaseEnabled;
     try {
       final prefs = await SharedPreferences.getInstance();
       final now = DateTime.now();
@@ -57,8 +54,25 @@ class AnalyticsService {
     if (kDebugMode) {
       debugPrint('📊 analytics:$name $parameters');
     }
-    // TODO(firebase):
-    // await FirebaseAnalytics.instance.logEvent(name: name, parameters: ...);
+    if (!_firebaseEnabled) return;
+    try {
+      final cleaned = <String, Object>{};
+      for (final entry in parameters.entries) {
+        final v = entry.value;
+        if (v == null) continue;
+        if (v is String || v is num || v is bool) {
+          cleaned[entry.key] = v;
+        } else {
+          cleaned[entry.key] = v.toString();
+        }
+      }
+      await FirebaseAnalytics.instance.logEvent(
+        name: name,
+        parameters: cleaned.isEmpty ? null : cleaned,
+      );
+    } catch (e) {
+      if (kDebugMode) debugPrint('Analytics Firebase log failed: $e');
+    }
   }
 
   Future<void> logScreen(String screenName) =>

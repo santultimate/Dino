@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'screens/home_screen.dart';
@@ -20,15 +22,23 @@ import 'services/sound_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Firebase temporarily disabled for development
-  // TODO: Download correct google-services.json from Firebase Console
-  const firebaseInitialized = false;
-  if (kDebugMode) {
-    print('🚫 Firebase temporarily disabled for development');
-    print('💡 Analytics uses local stub — see AnalyticsService');
+  // Edge-to-edge (default Android 15+) — backward-compatible via SystemUiMode
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+
+  var firebaseInitialized = false;
+  try {
+    await Firebase.initializeApp();
+    firebaseInitialized = true;
+    if (kDebugMode) print('🔥 Firebase initialized');
+  } catch (e) {
+    if (kDebugMode) {
+      print('⚠️ Firebase init failed (app continues offline): $e');
+    }
   }
 
-  await AnalyticsService.instance.initialize();
+  await AnalyticsService.instance.initialize(
+    firebaseEnabled: firebaseInitialized,
+  );
 
   final adService = AdService();
   await adService.initialize();
@@ -50,7 +60,8 @@ Future<void> main() async {
   // Non-blocking: store may be unavailable on simulator.
   unawaited(iapService.initialize());
 
-  await SoundService().initialize();
+  final soundService = SoundService();
+  await soundService.initialize();
 
   runApp(
     MultiProvider(
@@ -62,7 +73,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: shopService),
         ChangeNotifierProvider.value(value: adService),
         ChangeNotifierProvider.value(value: iapService),
-        ChangeNotifierProvider(create: (_) => SoundService()),
+        ChangeNotifierProvider.value(value: soundService),
         Provider(
           create: (_) => ScoreService(firebaseInitialized: firebaseInitialized),
         ),

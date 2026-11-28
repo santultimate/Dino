@@ -327,7 +327,7 @@ class _GameOverDialogState extends State<GameOverDialog>
       child: FadeTransition(
         opacity: _opacityAnimation,
         child: AlertDialog(
-          backgroundColor: Colors.black.withOpacity(0.9),
+          backgroundColor: Colors.black.withValues(alpha: 0.9),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: BorderSide(color: accent, width: 2),
@@ -346,7 +346,7 @@ class _GameOverDialogState extends State<GameOverDialog>
               Text(
                 subtitleText,
                 style: TextStyle(
-                  color: accent.withOpacity(0.85),
+                  color: accent.withValues(alpha: 0.85),
                   fontSize: 14,
                 ),
                 textAlign: TextAlign.center,
@@ -356,7 +356,7 @@ class _GameOverDialogState extends State<GameOverDialog>
                 Text(
                   'Mode: ${widget.mode} • Niveau ${widget.level}',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.7),
+                    color: Colors.white.withValues(alpha: 0.7),
                     fontSize: 13,
                   ),
                 ),
@@ -395,7 +395,7 @@ class _GameOverDialogState extends State<GameOverDialog>
                     '${widget.totalSurvivedSeconds != null ? '  •  Survie: ${widget.totalSurvivedSeconds}s' : ''}',
                     style: TextStyle(
                       fontSize: 14,
-                      color: Colors.white.withOpacity(0.85),
+                      color: Colors.white.withValues(alpha: 0.85),
                     ),
                   ),
                 ],
@@ -405,14 +405,14 @@ class _GameOverDialogState extends State<GameOverDialog>
                     'Meilleur perso: ${widget.highScore ?? '-'}',
                     style: TextStyle(
                       fontSize: 16,
-                      color: Colors.white.withOpacity(0.8),
+                      color: Colors.white.withValues(alpha: 0.8),
                     ),
                   ),
                   Text(
                     'Meilleur score: ${widget.bestScore}',
                     style: TextStyle(
                       fontSize: 16,
-                      color: Colors.white.withOpacity(0.8),
+                      color: Colors.white.withValues(alpha: 0.8),
                     ),
                   ),
                 ],
@@ -455,7 +455,7 @@ class _GameOverDialogState extends State<GameOverDialog>
                   Text(
                     'Collection (${widget.unlockedBadges.length}/${TimeAttackBadge.values.length})',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.75),
+                      color: Colors.white.withValues(alpha: 0.75),
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -548,7 +548,7 @@ class _GameOverDialogState extends State<GameOverDialog>
                     child: Text(
                       'Solde: $coinBalance 💰',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.65),
+                        color: Colors.white.withValues(alpha: 0.65),
                         fontSize: 12,
                       ),
                     ),
@@ -613,7 +613,7 @@ class _GameOverDialogState extends State<GameOverDialog>
                       hintText: "Entrez votre nom",
                       hintStyle: const TextStyle(color: Colors.white54),
                       filled: true,
-                      fillColor: Colors.white.withOpacity(0.1),
+                      fillColor: Colors.white.withValues(alpha: 0.1),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -720,8 +720,8 @@ class _GameOverDialogState extends State<GameOverDialog>
         decoration: BoxDecoration(
           color:
               highlight
-                  ? Colors.amber.withOpacity(0.25)
-                  : Colors.white.withOpacity(0.08),
+                  ? Colors.amber.withValues(alpha: 0.25)
+                  : Colors.white.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: highlight ? Colors.amber : Colors.white24,

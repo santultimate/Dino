@@ -86,7 +86,7 @@ class _ModeButtonState extends State<ModeButton> with SingleTickerProviderStateM
               borderRadius: BorderRadius.circular(16),
             ),
             elevation: 4,
-            shadowColor: Colors.green.withOpacity(0.5),
+            shadowColor: Colors.green.withValues(alpha: 0.5),
           ),
         ),
       ),

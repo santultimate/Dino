@@ -67,20 +67,6 @@ class ObstacleWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildHitboxDebug() {
-    return Positioned(
-      left: width * (1 - hitbox.widthRatio) / 2,
-      top: height * (1 - hitbox.heightRatio),
-      child: Container(
-        width: width * hitbox.widthRatio,
-        height: height * hitbox.heightRatio,
-        decoration: BoxDecoration(
-          color: Colors.red.withOpacity(0.3),
-          border: Border.all(color: Colors.red, width: 1),
-        ),
-      ),
-    );
-  }
 }
 
 class Hitbox {

@@ -20,7 +20,7 @@ Lorsque les publicités sont actives (et si vous n’avez pas acheté « Supprim
 - Données techniques (modèle, OS, version de l’app)
 - Interactions avec les publicités (impressions, clics)
 
-Des **identifiants de test AdMob** sont utilisés en développement. Les identifiants de production seront configurés avant publication store.
+Des **identifiants de test AdMob** sont utilisés en builds debug. Les builds release Android utilisent les unités de production (bannière, interstitiel, rewarded). Les unités iOS restent en test jusqu’à configuration AdMob iOS.
 
 ### 2.3 Achats intégrés
 Les achats (packs de pièces, supprimer les pubs, pack starter) sont traités par **Google Play Billing** et/ou **Apple In-App Purchase**. Nous ne recevons pas vos données de carte bancaire. Le magasin peut nous transmettre un reçu / identifiant de produit pour délivrer l’achat.
@@ -28,7 +28,7 @@ Les achats (packs de pièces, supprimer les pubs, pack starter) sont traités pa
 ### 2.4 Analytique
 L’application inclut une **facade d’analytique locale** (événements journalisés sur l’appareil / console de debug) pour préparer le suivi DAU / ARPDAU.
 
-**Firebase Analytics n’est pas activé** dans le build actuel (Firebase désactivé faute de configuration complète). Si Firebase Analytics est activé ultérieurement, cette section sera mise à jour et mentionnera les données envoyées à Google Firebase.
+**Firebase Analytics est activé** lorsque Firebase démarre correctement (fichier `google-services.json` Android). Peuvent être envoyés à Google Firebase, selon les événements du jeu : ouverture d’app, activité quotidienne (DAU), écrans consultés, impressions / rewarded ads, gains/dépenses de pièces, et achats (identifiant produit). Aucune donnée de carte bancaire n’est envoyée via Analytics.
 
 ## 3. Comment nous utilisons ces informations
 
@@ -44,7 +44,7 @@ Nous ne vendons pas vos données personnelles.
 Selon les fonctionnalités actives, des partenaires techniques peuvent traiter des données :
 - **Google Mobile Ads** — publicités
 - **Google Play / Apple** — achats intégrés
-- **Firebase (Google)** — uniquement si/activé plus tard pour analytics / crash reporting
+- **Firebase (Google)** — Analytics (et éventuellement Crashlytics si activé)
 
 ## 5. Conservation
 
