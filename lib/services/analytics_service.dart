@@ -29,7 +29,8 @@ class AnalyticsService {
           PrefsKeys.analyticsFirstOpen,
           now.millisecondsSinceEpoch,
         );
-        await logEvent('first_open');
+        // 'first_open' is reserved (Firebase logs it automatically).
+        await logEvent('app_first_launch');
       }
 
       final lastDay = prefs.getString(PrefsKeys.analyticsLastActiveDay);
@@ -75,8 +76,16 @@ class AnalyticsService {
     }
   }
 
-  Future<void> logScreen(String screenName) =>
-      logEvent('screen_view', parameters: {'screen_name': screenName});
+  /// 'screen_view' is reserved for logEvent; use the dedicated API.
+  Future<void> logScreen(String screenName) async {
+    if (kDebugMode) debugPrint('📊 analytics:screen_view $screenName');
+    if (!_firebaseEnabled) return;
+    try {
+      await FirebaseAnalytics.instance.logScreenView(screenName: screenName);
+    } catch (e) {
+      if (kDebugMode) debugPrint('Analytics Firebase log failed: $e');
+    }
+  }
 
   Future<void> logPurchase({
     required String productId,
@@ -88,7 +97,8 @@ class AnalyticsService {
       );
 
   Future<void> logAdImpression(String format) =>
-      logEvent('ad_impression', parameters: {'format': format});
+      // 'ad_impression' is reserved for logEvent.
+      logEvent('ad_shown', parameters: {'format': format});
 
   Future<void> logRewardedComplete(String placement) =>
       logEvent('rewarded_complete', parameters: {'placement': placement});
