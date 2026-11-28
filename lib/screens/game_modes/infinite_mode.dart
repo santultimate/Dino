@@ -36,7 +36,7 @@ class _InfiniteModeState extends State<InfiniteMode>
   int score = 0;
   int highScore = 0;
   int level = 1;
-  double currentSpeed = GameConstants.initialSpeed;
+  double currentSpeed = GameConstants.infiniteInitialSpeed;
   bool isNightMode = false;
   double dayNightElapsed = 0;
 
@@ -64,6 +64,7 @@ class _InfiniteModeState extends State<InfiniteMode>
   final Random _random = Random();
   bool _reviveAvailable = true;
   bool _coinsCashedOut = false;
+  bool _jumpQueued = false;
 
   @override
   void initState() {
@@ -94,7 +95,8 @@ class _InfiniteModeState extends State<InfiniteMode>
       level = 1;
       dinoY = 0;
       velocity = 0;
-      currentSpeed = GameConstants.initialSpeed;
+      _jumpQueued = false;
+      currentSpeed = GameConstants.infiniteInitialSpeed;
       isNightMode = false;
       dayNightElapsed = 0;
       distanceSinceLastObstacle = 0;
@@ -115,9 +117,10 @@ class _InfiniteModeState extends State<InfiniteMode>
   void _onTick(Duration elapsed) {
     if (!mounted || !isGameStarted || isGameOver) return;
 
-    final rawDt = _lastTick == Duration.zero
-        ? 1 / 60
-        : (elapsed - _lastTick).inMicroseconds / 1e6;
+    final rawDt =
+        _lastTick == Duration.zero
+            ? 1 / 60
+            : (elapsed - _lastTick).inMicroseconds / 1e6;
     _lastTick = elapsed;
 
     // Clamp dt so hitch frames don't teleport obstacles
@@ -140,13 +143,19 @@ class _InfiniteModeState extends State<InfiniteMode>
   void _updatePhysics(double dt) {
     if (!isJumping && dinoY <= 0) return;
 
-    velocity -= GameConstants.gravity * dt;
+    velocity -= GameConstants.infiniteGravity * dt;
     dinoY += velocity * dt;
 
     if (dinoY <= 0) {
       dinoY = 0;
       velocity = 0;
+      _jumpQueued = false;
       isJumping = false;
+      // Tap made just before landing → jump again right away.
+      if (_jumpQueued) {
+        _jumpQueued = false;
+        _doJump();
+      }
     }
   }
 
@@ -154,6 +163,11 @@ class _InfiniteModeState extends State<InfiniteMode>
     var speed = currentSpeed;
     if (hasSpeedBoost) speed *= 1.25;
     if (isNightMode) speed *= GameConstants.nightModeSpeedMultiplier;
+    // Narrow phones (e.g. 360dp): keep the same pixel speed as the reference
+    // width, otherwise the cactus is too slow to be cleared by a jump.
+    if (_screenWidth < GameConstants.referenceScreenWidth) {
+      speed *= GameConstants.referenceScreenWidth / _screenWidth;
+    }
     return speed;
   }
 
@@ -355,11 +369,12 @@ class _InfiniteModeState extends State<InfiniteMode>
     final expectedLevel = 1 + score ~/ GameConstants.levelUpInterval;
     if (expectedLevel > level) {
       level = expectedLevel;
-      currentSpeed = (GameConstants.initialSpeed +
+      currentSpeed = (GameConstants.infiniteInitialSpeed +
               (level - 1) * GameConstants.infiniteModeSpeedIncrement)
           .clamp(
-            GameConstants.initialSpeed,
-            GameConstants.initialSpeed * GameConstants.maxSpeedMultiplier,
+            GameConstants.infiniteInitialSpeed,
+            GameConstants.infiniteInitialSpeed *
+                GameConstants.maxSpeedMultiplier,
           );
     }
   }
@@ -369,20 +384,25 @@ class _InfiniteModeState extends State<InfiniteMode>
       _startGame();
       return;
     }
-    if (isJumping || isGameOver || dinoY > 0.02) return;
-    setState(() {
-      isJumping = true;
-      velocity = GameConstants.jumpForce;
-    });
+    if (isGameOver) return;
+    if (isJumping || dinoY > 0.02) {
+      // Forgive early taps: buffer it if the dino is falling and close to
+      // the ground, so the jump fires on landing.
+      if (velocity < 0 && dinoY < 0.4) _jumpQueued = true;
+      return;
+    }
+    setState(_doJump);
+  }
+
+  void _doJump() {
+    isJumping = true;
+    velocity = GameConstants.jumpForce;
     SoundManager().playJumpSound();
     HapticFeedback.lightImpact();
   }
 
-  int _coinsForScore() =>
-      (score ~/ GameConstants.infiniteCoinsScoreDivisor).clamp(
-        1,
-        GameConstants.infiniteMaxCoinsPerRun,
-      );
+  int _coinsForScore() => (score ~/ GameConstants.infiniteCoinsScoreDivisor)
+      .clamp(1, GameConstants.infiniteMaxCoinsPerRun);
 
   /// Credits run coins once — deferred until Menu/Replay so revive cannot double-pay.
   Future<void> _cashOutRunCoins() async {
@@ -466,7 +486,8 @@ class _InfiniteModeState extends State<InfiniteMode>
       level = 1;
       dinoY = 0;
       velocity = 0;
-      currentSpeed = GameConstants.initialSpeed;
+      _jumpQueued = false;
+      currentSpeed = GameConstants.infiniteInitialSpeed;
       isNightMode = false;
       dayNightElapsed = 0;
       distanceSinceLastObstacle = 0;
@@ -495,7 +516,10 @@ class _InfiniteModeState extends State<InfiniteMode>
     _screenWidth = screenW;
     final skinId = context.watch<ShopService>().selectedSkin;
     final bg = context.watch<ShopService>().selectedBackgroundAsset;
-    final runVel = (currentSpeed / GameConstants.initialSpeed).clamp(1.0, 3.0);
+    final runVel = (currentSpeed / GameConstants.infiniteInitialSpeed).clamp(
+      1.0,
+      3.0,
+    );
 
     return GestureDetector(
       onTap: _jump,

@@ -2,7 +2,7 @@ name: dino_game_v2
 description: "A Flutter game inspired by the classic Dino Runner with modern features."
 publish_to: 'none'
 
-version: 1.0.1+2
+version: 1.0.1+3
 
 environment:
   sdk: '>=3.7.2 <4.0.0'

@@ -49,6 +49,12 @@ android {
         }
     }
 
+    // AGP 8.7's lintVital crashes (IncompatibleClassChangeError in a
+    // LiveData detector) and blocks release builds; it is a tooling bug.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // Uses the upload key when android/key.properties exists; otherwise

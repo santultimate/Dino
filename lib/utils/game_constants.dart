@@ -4,8 +4,21 @@
 class GameConstants {
   // Vitesse et physique
   static const double initialSpeed = 0.006;
+
+  /// Infinite starts faster than [initialSpeed]: the jump has a fixed airtime
+  /// (~0.78s), so a slow ground speed means the dino lands back on the cactus.
+  static const double infiniteInitialSpeed = 0.0075;
+
+  /// Speeds are in screen-widths per frame. Below this logical width they are
+  /// scaled up so the pixel speed (and thus jump clearance) never drops.
+  static const double referenceScreenWidth = 400;
+
+  /// Softer gravity for Infinite (kid-friendly): ~0.9s above the cactus
+  /// instead of ~0.78s. Hardcore keeps [gravity].
+  static const double infiniteGravity = 12.0;
   static const double speedIncrement = 0.0005;
-  static const int levelUpInterval = 180; // ~3s at 60fps (score ticks each frame)
+  static const int levelUpInterval =
+      180; // ~3s at 60fps (score ticks each frame)
 
   // Collision bounds (fallback when screen width unknown)
   static const double dinoHitX = 0.28;
@@ -59,6 +72,7 @@ class GameConstants {
   static const int timeAttackBonusTime = 5; // seconds for power-ups
   /// Extra seconds granted when the player continues after a successful segment.
   static const int timeAttackExtensionSeconds = 30;
+
   /// Coin cost to extend the chrono (fallback when rewarded ad unavailable).
   static const int timeAttackExtendCoinCost = 50;
 
@@ -86,6 +100,7 @@ class GameConstants {
   static const int infiniteMaxCoinsPerRun = 35;
   static const int timeAttackCoinsPerObstacle = 1;
   static const int timeAttackMaxCoinsPerRun = 55;
+
   /// Flat bonus added to daily-challenge score payout.
   static const int dailyChallengeBonusCoins = 8;
   static const int dailyChallengeMaxCoins = 40;
