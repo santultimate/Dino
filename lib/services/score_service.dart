@@ -4,7 +4,7 @@ import 'dart:convert';
 import '../models/game_mode.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-class ScoreService {
+class ScoreService with ChangeNotifier {
   static const String _topScoresKey = 'top_scores';
   static const String _selectedSkinKey = 'selected_skin';
 
@@ -71,6 +71,8 @@ class ScoreService {
         topScores.map((score) => jsonEncode(score)).toList(),
       );
 
+      notifyListeners();
+
       // 🔥 Firestore : sauvegarde distante si l'utilisateur est connecté et Firebase disponible
       if (uid != null && _firebaseInitialized && _firestore != null) {
         try {
@@ -127,9 +129,15 @@ class ScoreService {
   Future<int> getBestScore(GameMode mode) async {
     try {
       final scores = await getTopScores(mode);
-      if (scores.isEmpty) return 0;
 
-      int maxScore = 0;
+      // Records of versions that did not fill the score table.
+      final prefs = await SharedPreferences.getInstance();
+      int maxScore = switch (mode) {
+        GameMode.infinite => prefs.getInt('highScoreInfinite') ?? 0,
+        GameMode.timeAttack => prefs.getInt('bestScoreTimeAttack') ?? 0,
+        GameMode.hardcore => prefs.getInt('highScoreHardcore') ?? 0,
+        GameMode.challenge => 0,
+      };
       for (final score in scores) {
         final currentScore = score['score'] as int? ?? 0;
         if (currentScore > maxScore) {

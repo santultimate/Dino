@@ -19,6 +19,12 @@ class TimeAttackBadgeService {
   int get unlockedCount => _unlockedIds.length;
   int get totalCount => TimeAttackBadge.values.length;
 
+  /// Forgets the badges in memory (after a reset of the scores).
+  void forget() {
+    _unlockedIds.clear();
+    _loaded = false;
+  }
+
   Future<void> load() async {
     if (_loaded) return;
     try {

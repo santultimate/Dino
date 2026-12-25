@@ -1,24 +1,26 @@
 // models/power_up_type.dart
 
+/// Ids and pictures are historical (they key the saved stock); the effects are
+/// those of [displayName], see RunEngine.
 enum PowerUpType {
   healthBoost(
-    'Boost de Santé',
+    'Ralenti',
     'health_boost',
     'assets/images/power_up_health.png',
   ),
   speedBoost(
-    'Boost de Vitesse',
+    'Double saut',
     'speed_boost',
     'assets/images/power_up_speed.png',
   ),
   damageBoost(
-    'Boost de Dégâts',
+    'Invincible',
     'damage_boost',
     'assets/images/power_up_damage.png',
   ),
   shield('Bouclier', 'shield', 'assets/images/power_up_shield.png'),
   doubleCoins(
-    'Double Pièces',
+    'Pièces x2',
     'double_coins',
     'assets/images/power_up_coins.png',
   );

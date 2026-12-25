@@ -45,7 +45,7 @@ class AboutScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   const Text(
-                    'Dino Game V2',
+                    'Dino Runner',
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
@@ -53,7 +53,7 @@ class AboutScreen extends StatelessWidget {
                     ),
                   ),
                   const Text(
-                    'Version 1.0.0',
+                    'Version 1.1.0',
                     style: TextStyle(fontSize: 16, color: Colors.grey),
                   ),
                 ],
@@ -78,7 +78,7 @@ class AboutScreen extends StatelessWidget {
                     ),
                     SizedBox(height: 12),
                     Text(
-                      'Dino Game V2 est une version moderne et améliorée du célèbre jeu de dinosaure. '
+                      'Dino Runner est une course de dinosaure moderne. '
                       'Avec des graphismes améliorés, des modes de jeu variés et des fonctionnalités '
                       'innovantes, ce jeu offre une expérience de jeu unique et engageante.',
                       style: TextStyle(fontSize: 16),
@@ -119,8 +119,8 @@ class AboutScreen extends StatelessWidget {
                     ),
                     _FeatureItem(
                       icon: Icons.leaderboard,
-                      title: 'Classements',
-                      description: 'Comparez vos scores avec d\'autres joueurs',
+                      title: 'Records',
+                      description: 'Retrouve tes meilleures courses dans chaque mode',
                     ),
                     _FeatureItem(
                       icon: Icons.music_note,
@@ -247,7 +247,7 @@ class AboutScreen extends StatelessWidget {
             // Copyright
             Center(
               child: Text(
-                '© 2024 Dino Game V2. Tous droits réservés.',
+                '© 2026 Santultimate. Tous droits réservés.',
                 style: TextStyle(fontSize: 14, color: Colors.grey[600]),
                 textAlign: TextAlign.center,
               ),
@@ -282,7 +282,7 @@ class AboutScreen extends StatelessWidget {
 
   Future<void> _launchFeedback() async {
     const url =
-        'mailto:feedback@dinogame.com?subject=Feedback%20Dino%20Game%20V2';
+        'https://play.google.com/store/apps/details?id=com.santultimate.dinogame';
     if (await canLaunchUrl(Uri.parse(url))) {
       await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     }

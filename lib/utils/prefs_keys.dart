@@ -21,6 +21,8 @@ class PrefsKeys {
   static const String starterPackPurchased = 'iap_starter_pack_purchased';
   static const String starterPackFirstSeen = 'starter_pack_first_seen_ms';
 
+  static const String playerName = 'player_name';
+
   // Daily challenge
   static const String dailyChallengeDate = 'daily_challenge_date';
   static const String dailyChallengeAttempts = 'daily_challenge_attempts';

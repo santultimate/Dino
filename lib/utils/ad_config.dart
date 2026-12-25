@@ -15,7 +15,10 @@ class AdConfig {
 
   /// When `true`, release builds use filled-in production unit IDs.
   /// Empty production placeholders fall back to Google test unit IDs.
-  static const bool useProductionAds = true;
+  /// Build with `--dart-define=ADMOB_USE_PROD=false` to try a release build
+  /// without touching the real ads.
+  static const bool useProductionAds =
+      bool.fromEnvironment('ADMOB_USE_PROD', defaultValue: true);
 
   // ---------------------------------------------------------------------------
   // PRODUCTION — Android App ID + banner + interstitial + rewarded live

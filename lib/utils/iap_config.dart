@@ -19,15 +19,6 @@ class IapConfig {
     starterPack,
   };
 
-  /// Soft price positioning shown when the store is unavailable (simulator).
-  static const Map<String, String> fallbackPriceLabels = {
-    coins100: '€0.99',
-    coins500: '€2.99',
-    coins1000: '€4.99',
-    removeAds: '€3.99',
-    starterPack: '€1.99',
-  };
-
   static const Map<String, int> coinPackAmounts = {
     coins100: 100,
     coins500: 500,

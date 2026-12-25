@@ -1,12 +1,14 @@
 //lib/screens/home_screen.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../services/coin_service.dart';
 import '../services/shop_service.dart';
 import '../services/score_service.dart';
 import '../services/ad_service.dart';
 import '../utils/game_constants.dart';
 import '../widgets/ad_banner.dart';
 import 'game_mode_service.dart';
+import 'leaderboard_screen.dart';
 import 'settings_screen.dart';
 import 'shop_screen.dart';
 import 'about_screen.dart';
@@ -58,7 +60,6 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       final scoreService = context.read<ScoreService>();
       final bestScore = await scoreService.getBestScore(GameMode.infinite);
-      debugPrint('🏆 Loading best score: $bestScore');
       if (mounted) {
         setState(() {
           _bestScore = bestScore;
@@ -107,11 +108,10 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _navigateToGame(GameMode mode) {
     final modeService = context.read<GameModeService>();
-    modeService.selectMode(mode);
     Navigator.push(
       context,
       PageRouteBuilder(
-        pageBuilder: (_, __, ___) => modeService.getCurrentGameScreen(),
+        pageBuilder: (_, __, ___) => modeService.screenFor(mode),
         transitionsBuilder: (_, animation, __, child) {
           return FadeTransition(opacity: animation, child: child);
         },
@@ -133,294 +133,21 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  void _showScoreHistoryDialog() {
-    showDialog(
-      context: context,
-      builder:
-          (_) => AlertDialog(
-            backgroundColor: Colors.black87,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Colors.greenAccent, width: 2),
-            ),
-            title: const Text(
-              'Historique des Scores',
-              style: TextStyle(color: Colors.greenAccent, fontSize: 20),
-              textAlign: TextAlign.center,
-            ),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Meilleur score en tête
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.amber, width: 2),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.emoji_events,
-                          color: Colors.amber,
-                          size: 30,
-                        ),
-                        const SizedBox(width: 12),
-                        Column(
-                          children: [
-                            const Text(
-                              'Meilleur Score',
-                              style: TextStyle(
-                                color: Colors.amber,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Text(
-                              '$_bestScore points',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+  Future<void> _claimDaily(CoinService coins) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (await coins.claimDailyReward()) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('+${CoinService.dailyRewardAmount} pièces !'),
+        ),
+      );
+    }
+  }
 
-                  const SizedBox(height: 20),
-
-                  // Titre de la liste
-                  const Text(
-                    'Top 5 des Derniers Joueurs',
-                    style: TextStyle(
-                      color: Colors.greenAccent,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // Liste des 5 derniers joueurs avec mise à jour automatique
-                  Consumer<ScoreService>(
-                    builder: (context, scoreService, child) {
-                      return FutureBuilder<List<Map<String, dynamic>>>(
-                        future: scoreService.getLastPlayersHistory(
-                          GameMode.infinite,
-                        ),
-                        builder: (context, snapshot) {
-                          if (snapshot.connectionState ==
-                              ConnectionState.waiting) {
-                            return const Center(
-                              child: CircularProgressIndicator(
-                                color: Colors.greenAccent,
-                              ),
-                            );
-                          }
-
-                          final players = snapshot.data ?? [];
-
-                          if (players.isEmpty) {
-                            return const Padding(
-                              padding: EdgeInsets.all(20),
-                              child: Text(
-                                'Aucun score enregistré',
-                                style: TextStyle(
-                                  color: Colors.grey,
-                                  fontSize: 16,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            );
-                          }
-
-                          return Column(
-                            children:
-                                players.asMap().entries.map((entry) {
-                                  final index = entry.key;
-                                  final player = entry.value;
-                                  final score = player['score'] as int? ?? 0;
-                                  final playerName =
-                                      player['playerName'] as String? ??
-                                      'Joueur';
-                                  final date = player['date'] as String? ?? '';
-                                  final dateFormatted =
-                                      player['dateFormatted'] as String? ?? '';
-
-                                  // Formater la date
-                                  String formattedDate = '';
-                                  if (dateFormatted.isNotEmpty) {
-                                    // Utiliser la date formatée si disponible
-                                    formattedDate = dateFormatted;
-                                  } else if (date.isNotEmpty) {
-                                    try {
-                                      final dateTime = DateTime.parse(date);
-                                      // Format plus détaillé avec heure
-                                      final now = DateTime.now();
-                                      final difference = now.difference(
-                                        dateTime,
-                                      );
-
-                                      if (difference.inDays == 0) {
-                                        // Aujourd'hui
-                                        formattedDate =
-                                            'Aujourd\'hui à ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
-                                      } else if (difference.inDays == 1) {
-                                        // Hier
-                                        formattedDate =
-                                            'Hier à ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
-                                      } else if (difference.inDays < 7) {
-                                        // Cette semaine
-                                        final days = [
-                                          'Lun',
-                                          'Mar',
-                                          'Mer',
-                                          'Jeu',
-                                          'Ven',
-                                          'Sam',
-                                          'Dim',
-                                        ];
-                                        formattedDate =
-                                            '${days[dateTime.weekday - 1]} ${dateTime.day}/${dateTime.month}';
-                                      } else {
-                                        // Plus ancien
-                                        formattedDate =
-                                            '${dateTime.day}/${dateTime.month}/${dateTime.year}';
-                                      }
-                                    } catch (e) {
-                                      formattedDate = 'Date inconnue';
-                                    }
-                                  }
-
-                                  return Container(
-                                    margin: const EdgeInsets.only(bottom: 8),
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          index == 0
-                                              ? Colors.amber.withValues(alpha: 0.3)
-                                              : Colors.grey.withValues(alpha: 0.2),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color:
-                                            index == 0
-                                                ? Colors.amber
-                                                : Colors.grey,
-                                        width: 1,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        // Position
-                                        Container(
-                                          width: 30,
-                                          height: 30,
-                                          decoration: BoxDecoration(
-                                            color:
-                                                index == 0
-                                                    ? Colors.amber
-                                                    : Colors.grey,
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: Center(
-                                            child: Text(
-                                              '${index + 1}',
-                                              style: TextStyle(
-                                                color:
-                                                    index == 0
-                                                        ? Colors.black
-                                                        : Colors.white,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-
-                                        const SizedBox(width: 12),
-
-                                        // Informations du joueur
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                playerName,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                              if (formattedDate.isNotEmpty)
-                                                Row(
-                                                  children: [
-                                                    const Icon(
-                                                      Icons.access_time,
-                                                      color: Colors.grey,
-                                                      size: 12,
-                                                    ),
-                                                    const SizedBox(width: 4),
-                                                    Text(
-                                                      formattedDate,
-                                                      style: const TextStyle(
-                                                        color: Colors.grey,
-                                                        fontSize: 12,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-
-                                        // Score
-                                        Text(
-                                          '$score pts',
-                                          style: TextStyle(
-                                            color:
-                                                index == 0
-                                                    ? Colors.amber
-                                                    : Colors.white,
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                }).toList(),
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-            actionsAlignment: MainAxisAlignment.center,
-            actions: [
-              ElevatedButton(
-                onPressed: () => Navigator.pop(context),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green.shade800,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Text('Fermer'),
-              ),
-            ],
-          ),
+  void _openScores() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
     );
   }
 
@@ -559,6 +286,25 @@ class _HomeScreenState extends State<HomeScreen>
                   ],
                 ),
 
+                const SizedBox(height: 8),
+                Consumer<CoinService>(
+                  builder: (context, coins, _) =>
+                      coins.isReady && coins.canClaimDaily
+                          ? FilledButton.icon(
+                              onPressed: () => _claimDaily(coins),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.amber.shade700,
+                                foregroundColor: Colors.black,
+                              ),
+                              icon: const Icon(Icons.card_giftcard),
+                              label: const Text(
+                                'Cadeau du jour : '
+                                '+${CoinService.dailyRewardAmount} pièces',
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                ),
+
                 const Spacer(),
 
                 // Titre du jeu avec animation
@@ -600,13 +346,13 @@ class _HomeScreenState extends State<HomeScreen>
                     () => _navigateToGame(GameMode.infinite),
                   ),
                   _buildModeButton(
-                    'Course Contre la Montre',
+                    'Contre la montre',
                     Icons.timer,
                     100,
                     () => _navigateToGame(GameMode.timeAttack),
                   ),
                   _buildModeButton(
-                    'Défi Quotidien',
+                    'Défi quotidien',
                     Icons.calendar_today,
                     200,
                     () => _navigateToGame(GameMode.challenge),
@@ -685,7 +431,7 @@ class _HomeScreenState extends State<HomeScreen>
                                 color: Colors.amber,
                               ),
                               label: Text(
-                                'Meilleur Score: $bestScore',
+                                'Meilleur score : $bestScore',
                                 style: const TextStyle(
                                   fontSize: 16,
                                   color: Colors.white,
@@ -693,9 +439,7 @@ class _HomeScreenState extends State<HomeScreen>
                                 ),
                               ),
                               onPressed: () {
-                                // Recharger les scores avant d'afficher le dialog
-                                _loadBestScore();
-                                _showScoreHistoryDialog();
+                                _openScores();
                               },
                             );
                           },

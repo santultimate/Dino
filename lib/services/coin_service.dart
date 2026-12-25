@@ -6,7 +6,7 @@ import '../utils/prefs_keys.dart';
 /// Single source of truth for the player's coin balance.
 class CoinService with ChangeNotifier {
   static const int starterCoins = 60;
-  /// Reserved for a future home-screen daily claim (not wired in UI yet).
+  /// Gift on the home screen, once a day.
   static const int dailyRewardAmount = 40;
 
   int _coins = 0;

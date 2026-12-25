@@ -93,6 +93,16 @@ class PowerUpService with ChangeNotifier {
     }
   }
 
+  /// Takes one charge from the stock. Returns false when there is none.
+  Future<bool> consume(PowerUpType type) async {
+    final owned = _ownedPowerUps[type] ?? 0;
+    if (owned <= 0) return false;
+    _ownedPowerUps[type] = owned - 1;
+    notifyListeners();
+    await _savePowerUpState(type);
+    return true;
+  }
+
   Future<bool> activatePowerUp(PowerUpType type, [Duration? duration]) async {
     if (_isSaving || (_ownedPowerUps[type] ?? 0) <= 0) return false;
 

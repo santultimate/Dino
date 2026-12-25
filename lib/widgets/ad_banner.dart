@@ -19,6 +19,8 @@ class AdBanner extends StatefulWidget {
 }
 
 class _AdBannerState extends State<AdBanner> {
+  bool _requested = false;
+
   @override
   void initState() {
     super.initState();
@@ -37,11 +39,15 @@ class _AdBannerState extends State<AdBanner> {
   }
 
   void _onAdServiceChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // Ads start after the first screen: load the banner when they are ready.
+    if (!_requested) _load();
+    setState(() {});
   }
 
   Future<void> _load() async {
     if (!widget.adService.adsEnabled) return;
+    _requested = true;
     await widget.adService.loadBannerAd();
     if (mounted) setState(() {});
   }

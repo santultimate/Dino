@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../models/power_up_type.dart';
 import '../models/time_attack_badge.dart';
 import '../services/ad_service.dart';
 import '../services/analytics_service.dart';
@@ -13,7 +12,6 @@ import '../utils/game_constants.dart';
 
 class GameOverDialog extends StatefulWidget {
   final int score;
-  final int? highScore;
   final String mode;
   final int level;
   final FutureOr<void> Function() onReplay;
@@ -21,7 +19,11 @@ class GameOverDialog extends StatefulWidget {
   final Function(String) onSaveScore;
   final bool showNameInput;
   final int bestScore;
-  final List<PowerUpType>? powerUpsUsed;
+  final bool isNewBest;
+  final String playerName;
+
+  /// False for the daily challenge: one attempt per day.
+  final bool canReplay;
 
   /// Called once after a successful rewarded revive. Parent should dismiss
   /// the dialog and continue the run.
@@ -52,8 +54,6 @@ class GameOverDialog extends StatefulWidget {
   /// Invoked after spending coins — parent resumes with +time.
   final Future<void> Function()? onContinueViaCoins;
 
-  /// Cash out / end the run from a continue offer (awards coins, final CTAs).
-  final VoidCallback? onFinish;
 
   /// Badges newly unlocked this segment / run (shown prominently).
   final List<TimeAttackBadge> newBadges;
@@ -70,7 +70,9 @@ class GameOverDialog extends StatefulWidget {
   const GameOverDialog({
     super.key,
     required this.score,
-    this.highScore,
+    this.isNewBest = false,
+    this.playerName = 'Joueur',
+    this.canReplay = true,
     required this.mode,
     required this.level,
     required this.onReplay,
@@ -78,7 +80,6 @@ class GameOverDialog extends StatefulWidget {
     required this.onSaveScore,
     this.showNameInput = true,
     required this.bestScore,
-    this.powerUpsUsed,
     this.onRevive,
     this.offerRevive = false,
     this.isSuccess = false,
@@ -88,7 +89,6 @@ class GameOverDialog extends StatefulWidget {
     this.continueCoinCost = GameConstants.timeAttackExtendCoinCost,
     this.onContinueViaAd,
     this.onContinueViaCoins,
-    this.onFinish,
     this.newBadges = const [],
     this.unlockedBadges = const [],
     this.extensionsCount = 0,
@@ -119,12 +119,6 @@ class _GameOverDialogState extends State<GameOverDialog>
     _initAnimations();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // Interstitial only on a final end — not while offering Continuer.
-      if (!_showingContinue) {
-        context.read<AdService>().showInterstitialAdAfterDelay(
-              const Duration(milliseconds: 800),
-            );
-      }
       AnalyticsService.instance.logEvent(
         widget.isSuccess
             ? (_showingContinue ? 'segment_complete' : 'run_complete')
@@ -174,20 +168,12 @@ class _GameOverDialogState extends State<GameOverDialog>
 
     final name =
         _nameController.text.trim().isEmpty
-            ? "Anonyme"
+            ? widget.playerName
             : _nameController.text.trim();
 
     widget.onSaveScore(name);
     setState(() => _scoreSaved = true);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Score sauvegardé avec le nom: $name'),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    FocusScope.of(context).unfocus();
   }
 
   Future<void> _watchForCoins() async {
@@ -232,11 +218,13 @@ class _GameOverDialogState extends State<GameOverDialog>
     if (_busyAd || _reviveUsed || widget.onRevive == null) return;
     setState(() => _busyAd = true);
     final adService = context.read<AdService>();
-    final ok = await adService.showRewardedAd();
+    // Players who removed ads revive without watching one.
+    final ok = !adService.adsRemoved && await adService.showRewardedAd();
     if (!mounted) return;
 
-    if (ok) {
-      await AnalyticsService.instance.logRewardedComplete('revive');
+    if (ok || adService.adsRemoved) {
+      if (ok) await AnalyticsService.instance.logRewardedComplete('revive');
+      if (!mounted) return;
       setState(() {
         _reviveUsed = true;
         _busyAd = false;
@@ -246,7 +234,7 @@ class _GameOverDialogState extends State<GameOverDialog>
       setState(() => _busyAd = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Pub indisponible pour revive.'),
+          content: Text('Pub indisponible. Réessaie dans un instant.'),
           backgroundColor: Colors.orange,
         ),
       );
@@ -288,11 +276,6 @@ class _GameOverDialogState extends State<GameOverDialog>
   void _handleFinish() {
     if (_finished) return;
     setState(() => _finished = true);
-    widget.onFinish?.call();
-    // Interstitial after cash-out.
-    context.read<AdService>().showInterstitialAdAfterDelay(
-          const Duration(milliseconds: 600),
-        );
     AnalyticsService.instance.logEvent(
       'run_complete',
       parameters: {
@@ -307,20 +290,24 @@ class _GameOverDialogState extends State<GameOverDialog>
 
   @override
   Widget build(BuildContext context) {
-    final isNewHighScore =
-        widget.highScore != null && widget.score > widget.highScore!;
-    final isNewBestScore = widget.score >= widget.bestScore && !_showingContinue;
-    final adsEnabled = context.watch<AdService>().adsEnabled;
+    final isNewBest = widget.isNewBest && !_showingContinue;
+    final ads = context.watch<AdService>();
+    final rewardedReady = ads.isRewardedAdReady;
+    final canRevive = widget.offerRevive &&
+        widget.onRevive != null &&
+        !_reviveUsed &&
+        !widget.isSuccess &&
+        (rewardedReady || ads.adsRemoved);
     final coinBalance = context.watch<CoinService>().currentCoins;
     final accent = widget.isSuccess ? Colors.amber : Colors.greenAccent;
     final titleText =
-        widget.isSuccess ? '🎉 Félicitations !' : '🎮 Game Over';
+        widget.isSuccess ? '🎉 Bravo !' : 'Partie terminée';
     final subtitleText =
         widget.isSuccess
             ? (_showingContinue
-                ? 'Temps écoulé — tu peux prolonger le chrono !'
-                : 'Course terminée — beau parcours !')
-            : 'Mode: ${widget.mode} • Niveau ${widget.level}';
+                ? 'Temps écoulé : tu peux prolonger le chrono !'
+                : 'Objectif atteint, beau parcours !')
+            : '${widget.mode} • Niveau ${widget.level}';
 
     return ScaleTransition(
       scale: _scaleAnimation,
@@ -354,7 +341,7 @@ class _GameOverDialogState extends State<GameOverDialog>
               if (widget.isSuccess) ...[
                 const SizedBox(height: 4),
                 Text(
-                  'Mode: ${widget.mode} • Niveau ${widget.level}',
+                  '${widget.mode} • Niveau ${widget.level}',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.7),
                     fontSize: 13,
@@ -368,7 +355,7 @@ class _GameOverDialogState extends State<GameOverDialog>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Score: ${widget.score}',
+                  'Score : ${widget.score}',
                   style: const TextStyle(
                     fontSize: 24,
                     color: Colors.white,
@@ -379,8 +366,8 @@ class _GameOverDialogState extends State<GameOverDialog>
                   const SizedBox(height: 6),
                   Text(
                     _showingContinue
-                        ? 'Pièces en jeu: ${widget.coinsEarned}'
-                        : 'Pièces gagnées: ${widget.coinsEarned}',
+                        ? 'Pièces en jeu : ${widget.coinsEarned}'
+                        : 'Pièces gagnées : ${widget.coinsEarned}',
                     style: const TextStyle(
                       fontSize: 18,
                       color: Colors.amber,
@@ -391,8 +378,8 @@ class _GameOverDialogState extends State<GameOverDialog>
                 if (widget.isSuccess) ...[
                   const SizedBox(height: 6),
                   Text(
-                    'Prolongations: ${widget.extensionsCount}'
-                    '${widget.totalSurvivedSeconds != null ? '  •  Survie: ${widget.totalSurvivedSeconds}s' : ''}',
+                    'Prolongations : ${widget.extensionsCount}'
+                    '${widget.totalSurvivedSeconds != null ? '  •  Survie : ${widget.totalSurvivedSeconds} s' : ''}',
                     style: TextStyle(
                       fontSize: 14,
                       color: Colors.white.withValues(alpha: 0.85),
@@ -402,33 +389,14 @@ class _GameOverDialogState extends State<GameOverDialog>
                 const SizedBox(height: 8),
                 if (!_showingContinue) ...[
                   Text(
-                    'Meilleur perso: ${widget.highScore ?? '-'}',
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: Colors.white.withValues(alpha: 0.8),
-                    ),
-                  ),
-                  Text(
-                    'Meilleur score: ${widget.bestScore}',
+                    'Record : ${widget.bestScore}',
                     style: TextStyle(
                       fontSize: 16,
                       color: Colors.white.withValues(alpha: 0.8),
                     ),
                   ),
                 ],
-                if (isNewHighScore || isNewBestScore) ...[
-                  const SizedBox(height: 8),
-                  if (isNewHighScore)
-                    _buildRecordIndicator(
-                      'NOUVEAU RECORD PERSO!',
-                      Colors.amber,
-                    ),
-                  if (isNewBestScore)
-                    _buildRecordIndicator(
-                      'NOUVEAU RECORD!',
-                      accent,
-                    ),
-                ],
+                if (isNewBest) _buildRecordIndicator('NOUVEAU RECORD !', accent),
                 if (widget.newBadges.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   Text(
@@ -468,40 +436,6 @@ class _GameOverDialogState extends State<GameOverDialog>
                     children:
                         widget.unlockedBadges
                             .map((b) => _badgeChip(b, highlight: false))
-                            .toList(),
-                  ),
-                ],
-                if (widget.powerUpsUsed != null &&
-                    widget.powerUpsUsed!.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    'Power-Ups Utilisés:',
-                    style: TextStyle(
-                      color: accent,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children:
-                        widget.powerUpsUsed!
-                            .map(
-                              (powerUp) => Chip(
-                                label: Text(
-                                  powerUp.displayName,
-                                  style: const TextStyle(color: Colors.black),
-                                ),
-                                avatar: Image.asset(
-                                  powerUp.iconPath,
-                                  width: 20,
-                                  height: 20,
-                                  fit: BoxFit.contain,
-                                ),
-                                backgroundColor: accent,
-                              ),
-                            )
                             .toList(),
                   ),
                 ],
@@ -546,7 +480,7 @@ class _GameOverDialogState extends State<GameOverDialog>
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
-                      'Solde: $coinBalance 💰',
+                      'Solde : $coinBalance 💰',
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.65),
                         fontSize: 12,
@@ -565,16 +499,28 @@ class _GameOverDialogState extends State<GameOverDialog>
                     ),
                   ),
                 ],
-                if (!_showingContinue && adsEnabled) ...[
-                  const SizedBox(height: 16),
-                  if (!_coinsClaimed)
+                if (!_showingContinue) ...[
+                  const SizedBox(height: 12),
+                  if (canRevive)
+                    FilledButton.icon(
+                      onPressed: _busyAd ? null : _watchToRevive,
+                      icon: const Icon(Icons.favorite),
+                      label: Text(
+                        ads.adsRemoved ? 'Continuer' : 'Continuer (pub)',
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.pink.shade600,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(double.infinity, 48),
+                      ),
+                    ),
+                  if (rewardedReady && !_coinsClaimed) ...[
+                    const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: _busyAd ? null : _watchForCoins,
                       icon: const Icon(Icons.ondemand_video),
-                      label: Text(
-                        _busyAd
-                            ? 'Chargement…'
-                            : '+${AdConfig.rewardedCoinAmount} pièces (pub)',
+                      label: const Text(
+                        '+${AdConfig.rewardedCoinAmount} pièces (pub)',
                       ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.amber,
@@ -582,27 +528,11 @@ class _GameOverDialogState extends State<GameOverDialog>
                         minimumSize: const Size(double.infinity, 44),
                       ),
                     ),
-                  if (!widget.isSuccess &&
-                      widget.offerRevive &&
-                      widget.onRevive != null &&
-                      !_reviveUsed) ...[
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: _busyAd ? null : _watchToRevive,
-                      icon: const Icon(Icons.favorite),
-                      label: Text(
-                        _busyAd ? 'Chargement…' : 'Revive (regarder une pub)',
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.pinkAccent,
-                        side: const BorderSide(color: Colors.pinkAccent),
-                        minimumSize: const Size(double.infinity, 44),
-                      ),
-                    ),
                   ],
                 ],
                 if (!_showingContinue &&
                     widget.showNameInput &&
+                    widget.isNewBest &&
                     !_scoreSaved) ...[
                   const SizedBox(height: 20),
                   TextField(
@@ -610,7 +540,7 @@ class _GameOverDialogState extends State<GameOverDialog>
                     style: const TextStyle(color: Colors.white),
                     maxLength: 20,
                     decoration: InputDecoration(
-                      hintText: "Entrez votre nom",
+                      hintText: widget.playerName,
                       hintStyle: const TextStyle(color: Colors.white54),
                       filled: true,
                       fillColor: Colors.white.withValues(alpha: 0.1),
@@ -628,7 +558,7 @@ class _GameOverDialogState extends State<GameOverDialog>
                   ElevatedButton.icon(
                     onPressed: _handleSaveScore,
                     icon: const Icon(Icons.save_rounded),
-                    label: const Text("SAUVEGARDER"),
+                    label: const Text('Signer ce record'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor:
                           widget.isSuccess
@@ -652,7 +582,7 @@ class _GameOverDialogState extends State<GameOverDialog>
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            'Score enregistré avec: ${_nameController.text.trim().isEmpty ? "Anonyme" : _nameController.text.trim()}',
+                            'Record signé',
                             style: TextStyle(
                               color: accent,
                               fontWeight: FontWeight.bold,
@@ -670,7 +600,8 @@ class _GameOverDialogState extends State<GameOverDialog>
               _showingContinue
                   ? const <Widget>[]
                   : [
-                    TextButton.icon(
+                    if (widget.canReplay)
+                      TextButton.icon(
                       onPressed: _busyAd
                           ? null
                           : () async {
@@ -682,7 +613,7 @@ class _GameOverDialogState extends State<GameOverDialog>
                               }
                             },
                       icon: const Icon(Icons.replay),
-                      label: const Text('REJOUER'),
+                      label: const Text('Rejouer'),
                       style: TextButton.styleFrom(
                         foregroundColor: accent,
                         textStyle: const TextStyle(fontWeight: FontWeight.bold),
@@ -700,7 +631,7 @@ class _GameOverDialogState extends State<GameOverDialog>
                               }
                             },
                       icon: const Icon(Icons.menu),
-                      label: const Text('MENU'),
+                      label: const Text('Menu'),
                       style: TextButton.styleFrom(
                         foregroundColor: Colors.white70,
                         textStyle: const TextStyle(fontWeight: FontWeight.bold),

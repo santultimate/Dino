@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     
     <application
-        android:label="Dino Game V2"
+        android:label="Dino Runner"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon">
         <!-- AdMob App ID (production). Unit IDs are selected in lib/utils/ad_config.dart. -->

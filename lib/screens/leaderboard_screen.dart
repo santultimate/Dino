@@ -55,7 +55,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
       backgroundColor: const Color(0xFF1a1a1a),
       appBar: AppBar(
         title: const Text(
-          '🏆 Leaderboard',
+          '🏆 Mes scores',
           style: TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.bold,

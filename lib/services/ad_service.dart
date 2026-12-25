@@ -11,9 +11,12 @@ import '../utils/prefs_keys.dart';
 /// Real AdMob integration with graceful no-op when ads fail or are removed.
 class AdService with ChangeNotifier {
   bool _isInitialized = false;
+  bool _starting = false;
   bool _adsRemoved = false;
-  bool _isInterstitialAdReady = false;
-  bool _isRewardedAdReady = false;
+  bool _loadingInterstitial = false;
+  bool _loadingRewarded = false;
+  int _runsSinceInterstitial = 0;
+  DateTime _lastFullScreenAd = DateTime.now();
 
   BannerAd? _bannerAd;
   bool _bannerLoaded = false;
@@ -23,42 +26,69 @@ class AdService with ChangeNotifier {
   bool get isInitialized => _isInitialized;
   bool get adsRemoved => _adsRemoved;
   bool get adsEnabled => _isInitialized && !_adsRemoved;
-  bool get isInterstitialAdReady => _isInterstitialAdReady && adsEnabled;
-  bool get isRewardedAdReady => _isRewardedAdReady && adsEnabled;
+  bool get isRewardedAdReady => _rewardedAd != null && adsEnabled;
   bool get isBannerReady => _bannerLoaded && _bannerAd != null && adsEnabled;
 
   Future<void> initialize() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       _adsRemoved = prefs.getBool(PrefsKeys.removeAds) ?? false;
+      notifyListeners();
+      if (_adsRemoved) return;
 
-      if (_adsRemoved) {
-        _isInitialized = true;
-        if (kDebugMode) {
-          print('📱 AdService: ads removed — skipping MobileAds init');
-        }
-        notifyListeners();
-        return;
-      }
+      // Consent first (required in Europe), then the ads SDK.
+      ConsentInformation.instance.requestConsentInfoUpdate(
+        ConsentRequestParameters(),
+        () async {
+          await ConsentForm.loadAndShowConsentFormIfRequired((error) {
+            if (error != null) debugPrint('Consent form: ${error.message}');
+          });
+          await _startSdkIfAllowed();
+        },
+        (error) async {
+          debugPrint('Consent update failed: ${error.message}');
+          await _startSdkIfAllowed(force: !kReleaseMode);
+        },
+      );
+      // Consent given in an earlier session lets ads start right away.
+      await _startSdkIfAllowed();
+    } catch (e) {
+      debugPrint('AdService init failed: $e');
+    }
+  }
 
+  Future<void> _startSdkIfAllowed({bool force = false}) async {
+    if (_isInitialized || _starting || _adsRemoved) return;
+    _starting = true;
+    try {
+      if (!force && !await ConsentInformation.instance.canRequestAds()) return;
       await MobileAds.instance.initialize();
       _isInitialized = true;
-      if (kDebugMode) {
-        print('📱 AdService initialized (AdMob)');
-      }
       notifyListeners();
-
-      // Prefetch fullscreen ads; banner is created on demand by AdBanner.
       unawaited(loadInterstitialAd());
       unawaited(loadRewardedAd());
     } catch (e) {
-      _isInitialized = false;
-      if (kDebugMode) {
-        print('❌ AdService init failed (no-op): $e');
-      }
-      notifyListeners();
+      debugPrint('Ads SDK failed: $e');
+    } finally {
+      _starting = false;
     }
   }
+
+  /// Whether the player must be offered a way to change their consent.
+  Future<bool> isPrivacyOptionsRequired() async {
+    try {
+      return await ConsentInformation.instance
+              .getPrivacyOptionsRequirementStatus() ==
+          PrivacyOptionsRequirementStatus.required;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> showPrivacyOptions() =>
+      ConsentForm.showPrivacyOptionsForm((error) {
+        if (error != null) debugPrint('Privacy options: ${error.message}');
+      });
 
   Future<void> setAdsRemoved(bool removed) async {
     _adsRemoved = removed;
@@ -118,154 +148,124 @@ class AdService with ChangeNotifier {
   }
 
   Future<void> loadInterstitialAd() async {
-    if (!adsEnabled) return;
-
+    if (!adsEnabled || _interstitialAd != null || _loadingInterstitial) return;
+    _loadingInterstitial = true;
     try {
       await InterstitialAd.load(
         adUnitId: AdConfig.interstitialAdUnitId,
         request: const AdRequest(),
         adLoadCallback: InterstitialAdLoadCallback(
           onAdLoaded: (ad) {
+            _loadingInterstitial = false;
             _interstitialAd = ad;
-            _isInterstitialAdReady = true;
-            ad.fullScreenContentCallback = FullScreenContentCallback(
-              onAdDismissedFullScreenContent: (ad) {
-                ad.dispose();
-                _interstitialAd = null;
-                _isInterstitialAdReady = false;
-                loadInterstitialAd();
-              },
-              onAdFailedToShowFullScreenContent: (ad, error) {
-                ad.dispose();
-                _interstitialAd = null;
-                _isInterstitialAdReady = false;
-                if (kDebugMode) print('❌ Interstitial show failed: $error');
-                loadInterstitialAd();
-              },
-            );
-            notifyListeners();
-            if (kDebugMode) print('📱 Interstitial loaded');
           },
           onAdFailedToLoad: (error) {
-            _interstitialAd = null;
-            _isInterstitialAdReady = false;
-            if (kDebugMode) print('❌ Interstitial load failed: $error');
-            notifyListeners();
+            _loadingInterstitial = false;
+            debugPrint('Interstitial: $error');
+            _retry(loadInterstitialAd);
           },
         ),
       );
     } catch (e) {
-      if (kDebugMode) print('❌ Interstitial exception: $e');
+      _loadingInterstitial = false;
+      debugPrint('Interstitial: $e');
     }
   }
 
-  Future<bool> showInterstitialAd() async {
-    if (!adsEnabled || !_isInterstitialAdReady || _interstitialAd == null) {
-      return false;
+  void _retry(Future<void> Function() load) =>
+      Timer(const Duration(seconds: 60), () => unawaited(load()));
+
+  static const int _runsBetweenInterstitials = 3;
+  static const Duration _minInterstitialGap = Duration(seconds: 90);
+
+  /// Called when leaving a finished run: at most one ad every 3 runs and
+  /// 90 seconds. Completes once the ad is closed.
+  Future<void> showInterstitialBetweenRuns() async {
+    _runsSinceInterstitial++;
+    final ad = _interstitialAd;
+    if (!adsEnabled ||
+        ad == null ||
+        _runsSinceInterstitial < _runsBetweenInterstitials ||
+        DateTime.now().difference(_lastFullScreenAd) < _minInterstitialGap) {
+      if (ad == null) unawaited(loadInterstitialAd());
+      return;
     }
+    _interstitialAd = null;
+    _runsSinceInterstitial = 0;
+    final closed = Completer<void>();
+    void done(Ad ad) {
+      ad.dispose();
+      _lastFullScreenAd = DateTime.now();
+      if (!closed.isCompleted) closed.complete();
+      unawaited(loadInterstitialAd());
+    }
+
+    ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: done,
+      onAdFailedToShowFullScreenContent: (ad, _) => done(ad),
+    );
     try {
-      await _interstitialAd!.show();
-      _isInterstitialAdReady = false;
-      notifyListeners();
-      return true;
+      await ad.show();
+      await closed.future;
     } catch (e) {
-      if (kDebugMode) print('❌ showInterstitialAd: $e');
-      return false;
+      debugPrint('Interstitial show: $e');
     }
-  }
-
-  Future<void> showInterstitialAdAfterDelay(Duration delay) async {
-    await Future.delayed(delay);
-    await showInterstitialAd();
   }
 
   Future<void> loadRewardedAd() async {
-    if (!adsEnabled) return;
-
+    if (!adsEnabled || _rewardedAd != null || _loadingRewarded) return;
+    _loadingRewarded = true;
     try {
       await RewardedAd.load(
         adUnitId: AdConfig.rewardedAdUnitId,
         request: const AdRequest(),
         rewardedAdLoadCallback: RewardedAdLoadCallback(
           onAdLoaded: (ad) {
+            _loadingRewarded = false;
             _rewardedAd = ad;
-            _isRewardedAdReady = true;
-            ad.fullScreenContentCallback = FullScreenContentCallback(
-              onAdDismissedFullScreenContent: (ad) {
-                ad.dispose();
-                _rewardedAd = null;
-                _isRewardedAdReady = false;
-                loadRewardedAd();
-              },
-              onAdFailedToShowFullScreenContent: (ad, error) {
-                ad.dispose();
-                _rewardedAd = null;
-                _isRewardedAdReady = false;
-                if (kDebugMode) print('❌ Rewarded show failed: $error');
-                loadRewardedAd();
-              },
-            );
             notifyListeners();
-            if (kDebugMode) print('📱 Rewarded loaded');
           },
           onAdFailedToLoad: (error) {
-            _rewardedAd = null;
-            _isRewardedAdReady = false;
-            if (kDebugMode) print('❌ Rewarded load failed: $error');
-            notifyListeners();
+            _loadingRewarded = false;
+            debugPrint('Rewarded: $error');
+            _retry(loadRewardedAd);
           },
         ),
       );
     } catch (e) {
-      if (kDebugMode) print('❌ Rewarded exception: $e');
+      _loadingRewarded = false;
+      debugPrint('Rewarded: $e');
     }
   }
 
-  /// Shows a rewarded ad. Returns `true` if the user earned the reward.
+  /// Shows a rewarded ad; completes once it is closed, with `true` if the
+  /// player earned the reward.
   Future<bool> showRewardedAd() async {
-    if (!adsEnabled) return false;
-
-    if (!_isRewardedAdReady || _rewardedAd == null) {
-      await loadRewardedAd();
-      await Future.delayed(const Duration(milliseconds: 500));
-      if (!_isRewardedAdReady || _rewardedAd == null) return false;
+    final ad = _rewardedAd;
+    if (!adsEnabled || ad == null) {
+      unawaited(loadRewardedAd());
+      return false;
+    }
+    _rewardedAd = null;
+    var earned = false;
+    final closed = Completer<bool>();
+    void done(Ad ad) {
+      ad.dispose();
+      _lastFullScreenAd = DateTime.now();
+      if (!closed.isCompleted) closed.complete(earned);
+      notifyListeners();
+      unawaited(loadRewardedAd());
     }
 
-    final ad = _rewardedAd!;
-    final completer = Completer<bool>();
-    var earned = false;
-
     ad.fullScreenContentCallback = FullScreenContentCallback(
-      onAdDismissedFullScreenContent: (ad) {
-        ad.dispose();
-        _rewardedAd = null;
-        _isRewardedAdReady = false;
-        if (!completer.isCompleted) completer.complete(earned);
-        loadRewardedAd();
-        notifyListeners();
-      },
-      onAdFailedToShowFullScreenContent: (ad, error) {
-        ad.dispose();
-        _rewardedAd = null;
-        _isRewardedAdReady = false;
-        if (!completer.isCompleted) completer.complete(false);
-        if (kDebugMode) print('❌ Rewarded show failed: $error');
-        loadRewardedAd();
-        notifyListeners();
-      },
+      onAdDismissedFullScreenContent: done,
+      onAdFailedToShowFullScreenContent: (ad, _) => done(ad),
     );
-
     try {
-      _isRewardedAdReady = false;
-      await ad.show(
-        onUserEarnedReward: (ad, reward) {
-          earned = true;
-        },
-      );
-      return completer.future;
+      await ad.show(onUserEarnedReward: (_, __) => earned = true);
+      return await closed.future;
     } catch (e) {
-      if (kDebugMode) print('❌ showRewardedAd: $e');
-      if (!completer.isCompleted) completer.complete(false);
+      debugPrint('Rewarded show: $e');
       return false;
     }
   }
@@ -276,10 +276,8 @@ class AdService with ChangeNotifier {
     _bannerLoaded = false;
     await _interstitialAd?.dispose();
     _interstitialAd = null;
-    _isInterstitialAdReady = false;
     await _rewardedAd?.dispose();
     _rewardedAd = null;
-    _isRewardedAdReady = false;
   }
 
   @override

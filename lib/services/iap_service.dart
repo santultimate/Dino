@@ -66,6 +66,14 @@ class IapService with ChangeNotifier {
     this.powerUpService,
   });
 
+  Future<void>? _starting;
+
+  /// Connects to the store once; tries again later if it was unavailable.
+  Future<void> ensureReady() {
+    if (_available) return Future.value();
+    return _starting ??= initialize().whenComplete(() => _starting = null);
+  }
+
   Future<void> initialize() async {
     _loading = true;
     notifyListeners();
@@ -102,7 +110,7 @@ class IapService with ChangeNotifier {
         return;
       }
 
-      _subscription = _iap.purchaseStream.listen(
+      _subscription ??= _iap.purchaseStream.listen(
         _onPurchaseUpdates,
         onError: (Object e) {
           if (kDebugMode) print('🛒 purchaseStream error: $e');
@@ -143,7 +151,7 @@ class IapService with ChangeNotifier {
   String priceLabel(String productId) {
     final product = _products[productId];
     if (product != null) return product.price;
-    return IapConfig.fallbackPriceLabels[productId] ?? '—';
+    return _loading ? '…' : 'Indisponible';
   }
 
   Future<IapPurchaseResult> buy(String productId) async {
@@ -162,14 +170,14 @@ class IapService with ChangeNotifier {
 
     if (!_available) {
       // Dev / simulator fallback: do not grant paid content for free.
-      _lastError = 'Store indisponible (simulateur ?)';
+      _lastError = 'Boutique Google Play indisponible.';
       notifyListeners();
       return IapPurchaseResult.storeUnavailable;
     }
 
     final product = _products[productId];
     if (product == null) {
-      _lastError = 'Produit introuvable: $productId';
+      _lastError = 'Article indisponible.';
       notifyListeners();
       return IapPurchaseResult.productUnavailable;
     }

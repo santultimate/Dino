@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 class BackgroundParallax extends StatelessWidget {
   final bool isNightMode;
   final String? customBackground;
+
   /// Distance parcourue (unités monde) — augmente pendant la course.
   final double scrollOffset;
+
   /// 0.2 = ciel lent, 1.0 = sol rapide.
   final double parallaxFactor;
 
@@ -25,23 +27,29 @@ class BackgroundParallax extends StatelessWidget {
     final asset = customBackground ?? 'assets/images/background.png';
 
     // Défilement vers la gauche, boucle sans à-coup
-    final shift = (scrollOffset * parallaxFactor * w) % w;
-    final left = -shift;
+    final travelled = scrollOffset * parallaxFactor;
+    final index = travelled.floor();
+    final left = -(travelled - index) * w;
 
-    Widget tile(double x) {
+    // Une tuile sur deux est retournée : les bords se prolongent, sans la
+    // coupure nette visible quand la même image se répète.
+    Widget tile(double x, int number) {
       return Positioned(
         left: x,
         top: 0,
         width: w + 2, // +2 évite le filet entre tuiles
         height: h,
-        child: Image.asset(
-          asset,
-          fit: BoxFit.cover,
-          alignment: Alignment.center,
-          filterQuality: FilterQuality.low,
-          gaplessPlayback: true,
-          color: isNightMode ? Colors.indigo[900] : null,
-          colorBlendMode: isNightMode ? BlendMode.softLight : null,
+        child: Transform.flip(
+          flipX: number.isOdd,
+          child: Image.asset(
+            asset,
+            fit: BoxFit.cover,
+            alignment: Alignment.center,
+            filterQuality: FilterQuality.low,
+            gaplessPlayback: true,
+            color: isNightMode ? Colors.indigo[900] : null,
+            colorBlendMode: isNightMode ? BlendMode.softLight : null,
+          ),
         ),
       );
     }
@@ -62,8 +70,8 @@ class BackgroundParallax extends StatelessWidget {
               ),
             ),
           ),
-          tile(left),
-          tile(left + w),
+          tile(left, index),
+          tile(left + w, index + 1),
           // Léger voile bas pour ancrer le sol
           Positioned(
             left: 0,

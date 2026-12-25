@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../services/settings_service.dart';
 import '../services/sound_service.dart';
 import '../services/ad_service.dart';
-import '../widgets/ad_banner.dart';
 import 'about_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -18,11 +17,15 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late SettingsService _settingsService;
   bool _isResetting = false;
+  bool _privacyOptions = false;
 
   @override
   void initState() {
     super.initState();
     _settingsService = context.read<SettingsService>();
+    context.read<AdService>().isPrivacyOptionsRequired().then((required) {
+      if (mounted && required) setState(() => _privacyOptions = true);
+    });
   }
 
   @override
@@ -57,13 +60,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       value: settings.isDarkMode,
                       secondary: const Icon(Icons.dark_mode),
                       onChanged: _handleDarkModeChange,
-                    ),
-                    SwitchListTile(
-                      title: const Text('Animations'),
-                      subtitle: const Text('Activer les effets animés'),
-                      value: settings.animationsEnabled,
-                      secondary: const Icon(Icons.animation),
-                      onChanged: settings.setAnimationsEnabled,
                     ),
                     const Divider(height: 32),
 
@@ -109,35 +105,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     const Divider(height: 32),
 
-                    _buildSectionHeader('Jeu'),
-                    ListTile(
-                      leading: const Icon(Icons.speed),
-                      title: const Text('Difficulté'),
-                      trailing: DropdownButton<String>(
-                        value: settings.difficulty,
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'easy',
-                            child: Text('Facile'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'medium',
-                            child: Text('Moyen'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'hard',
-                            child: Text('Difficile'),
-                          ),
-                        ],
-                        onChanged: (String? value) {
-                          if (value != null) {
-                            settings.setDifficulty(value);
-                          }
-                        },
-                      ),
-                    ),
-                    const Divider(height: 32),
-
                     _buildSectionHeader('Informations'),
                     ListTile(
                       leading: const Icon(
@@ -158,10 +125,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       },
                       trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                     ),
+                    if (_privacyOptions)
+                      ListTile(
+                        leading: const Icon(
+                          Icons.privacy_tip_outlined,
+                          color: Colors.blue,
+                        ),
+                        title: const Text('Choix de confidentialité'),
+                        subtitle: const Text('Publicités et consentement'),
+                        onTap: adService.showPrivacyOptions,
+                      ),
                     ListTile(
                       leading: const Icon(Icons.restart_alt, color: Colors.red),
                       title: const Text(
-                        'Réinitialiser la progression',
+                        'Effacer mes scores',
                         style: TextStyle(color: Colors.red),
                       ),
                       onTap:
@@ -183,12 +160,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
 
-              // Bannière publicitaire en bas
-              AdBanner(
-                adService: adService,
-                height: 50,
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              ),
             ],
           );
         },
@@ -228,9 +199,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           context: context,
           builder:
               (context) => AlertDialog(
-                title: const Text('Confirmer la réinitialisation'),
+                title: const Text('Effacer les scores ?'),
                 content: const Text(
-                  'Voulez-vous vraiment réinitialiser toutes vos données de jeu ?',
+                  'Tes records et tes badges seront effacés définitivement. '
+                  'Tes pièces et tes achats sont conservés.',
                 ),
                 actions: [
                   TextButton(
@@ -240,7 +212,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   TextButton(
                     onPressed: () => Navigator.pop(context, true),
                     child: const Text(
-                      'Réinitialiser',
+                      'Effacer',
                       style: TextStyle(color: Colors.red),
                     ),
                   ),
@@ -252,16 +224,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (confirmed && context.mounted) {
       setState(() => _isResetting = true);
       try {
-        await _settingsService.resetAllProgress();
+        await _settingsService.resetScores();
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Progression réinitialisée')),
+            const SnackBar(content: Text('Scores effacés')),
           );
         }
       } catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Échec de la réinitialisation')),
+            const SnackBar(content: Text('Les scores n\'ont pas pu être effacés')),
           );
         }
       } finally {

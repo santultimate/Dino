@@ -1,17 +1,15 @@
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import 'screens/home_screen.dart';
 import 'screens/game_mode_service.dart';
+import 'screens/home_screen.dart';
 import 'services/ad_service.dart';
 import 'services/analytics_service.dart';
 import 'services/coin_service.dart';
-import 'services/game_service.dart';
 import 'services/iap_service.dart';
 import 'services/power_up_service.dart';
 import 'services/score_service.dart';
@@ -21,103 +19,94 @@ import 'services/sound_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Edge-to-edge (default Android 15+) — backward-compatible via SystemUiMode
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-
-  var firebaseInitialized = false;
-  try {
-    await Firebase.initializeApp();
-    firebaseInitialized = true;
-    if (kDebugMode) print('🔥 Firebase initialized');
-  } catch (e) {
-    if (kDebugMode) {
-      print('⚠️ Firebase init failed (app continues offline): $e');
-    }
-  }
-
-  await AnalyticsService.instance.initialize(
-    firebaseEnabled: firebaseInitialized,
+  unawaited(
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
   );
 
-  final adService = AdService();
-  await adService.initialize();
+  // Only this local read happens before the first frame. Firebase, ads and
+  // the store can take seconds on a slow phone: they start afterwards.
+  final settings = SettingsService();
+  try {
+    await settings.loadSettings();
+  } catch (e) {
+    debugPrint('Settings unavailable: $e');
+  }
 
+  final adService = AdService();
   final coinService = CoinService();
   final powerUpService = PowerUpService();
-  await powerUpService.initialize();
-
   final shopService = ShopService(
     coinService: coinService,
     powerUpService: powerUpService,
   );
-
   final iapService = IapService(
     coinService: coinService,
     adService: adService,
     powerUpService: powerUpService,
   );
-  // Non-blocking: store may be unavailable on simulator.
-  unawaited(iapService.initialize());
-
   final soundService = SoundService();
-  await soundService.initialize();
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => GameService()),
-        ChangeNotifierProvider(create: (_) => SettingsService()),
+        ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: coinService),
         ChangeNotifierProvider.value(value: powerUpService),
         ChangeNotifierProvider.value(value: shopService),
         ChangeNotifierProvider.value(value: adService),
         ChangeNotifierProvider.value(value: iapService),
         ChangeNotifierProvider.value(value: soundService),
-        Provider(
-          create: (_) => ScoreService(firebaseInitialized: firebaseInitialized),
-        ),
+        ChangeNotifierProvider(create: (_) => ScoreService()),
         ChangeNotifierProvider(create: (_) => GameModeService()),
       ],
       child: const MyApp(),
     ),
   );
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(soundService.initialize());
+    unawaited(adService.initialize());
+    unawaited(_startFirebase());
+    // Binding to the store blocks the main thread: wait until the home screen
+    // has settled. The shop starts it earlier if it is opened first.
+    Timer(const Duration(seconds: 5), () => unawaited(iapService.ensureReady()));
+  });
+}
+
+Future<void> _startFirebase() async {
+  var ready = false;
+  try {
+    await Firebase.initializeApp();
+    ready = true;
+  } catch (e) {
+    debugPrint('Firebase unavailable, playing offline: $e');
+  }
+  try {
+    await AnalyticsService.instance.initialize(firebaseEnabled: ready);
+  } catch (e) {
+    debugPrint('Analytics unavailable: $e');
+  }
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
+  static ThemeData _theme(Brightness brightness) => ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.green,
+          brightness: brightness,
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final settings = Provider.of<SettingsService>(context);
-
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Dino Game',
-      theme: ThemeData.light().copyWith(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.green,
-          brightness: Brightness.light,
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            textStyle: const TextStyle(fontSize: 18),
-          ),
-        ),
-      ),
-      darkTheme: ThemeData.dark().copyWith(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.green,
-          brightness: Brightness.dark,
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            textStyle: const TextStyle(fontSize: 18),
-          ),
-        ),
-      ),
+      title: 'Dino Runner',
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
       themeMode: settings.isDarkMode ? ThemeMode.dark : ThemeMode.light,
       home: const HomeScreen(),
     );

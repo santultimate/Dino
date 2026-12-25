@@ -2,6 +2,8 @@
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/sound_type.dart';
 
 class SoundService with ChangeNotifier {
@@ -29,6 +31,18 @@ class SoundService with ChangeNotifier {
     if (_isInitialized) return;
 
     try {
+      final prefs = await SharedPreferences.getInstance();
+      _isMusicOn = prefs.getBool('music_on') ?? true;
+      _areEffectsOn = prefs.getBool('effects_on') ?? true;
+      _musicVolume = prefs.getDouble('music_volume') ?? 0.5;
+      _effectsVolume = prefs.getDouble('effects_volume') ?? 0.7;
+      notifyListeners();
+
+      // Effects must not cut the game's music, nor the player's own.
+      await AudioPlayer.global.setAudioContext(
+        AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers)
+            .build(),
+      );
       await _audioCache.loadAll([
         'background.mp3',
         'jump.mp3',
@@ -120,8 +134,17 @@ class SoundService with ChangeNotifier {
     }
   }
 
+  Future<void> _store() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('music_on', _isMusicOn);
+    await prefs.setBool('effects_on', _areEffectsOn);
+    await prefs.setDouble('music_volume', _musicVolume);
+    await prefs.setDouble('effects_volume', _effectsVolume);
+  }
+
   Future<void> setMusicVolume(double volume) async {
     _musicVolume = volume.clamp(0.0, 1.0);
+    await _store();
     try {
       await _bgPlayer.setVolume(_musicVolume);
       notifyListeners();
@@ -133,21 +156,21 @@ class SoundService with ChangeNotifier {
   Future<void> setSoundEffectsVolume(double volume) async {
     _effectsVolume = volume.clamp(0.0, 1.0);
     notifyListeners();
+    await _store();
   }
 
   Future<void> setMusicEnabled(bool enabled) async {
     _isMusicOn = enabled;
-    if (enabled) {
-      await playBackgroundMusic();
-    } else {
-      await stopBackgroundMusic();
-    }
     notifyListeners();
+    // Music only plays during a run: enabling it must not start it here.
+    if (!enabled) await stopBackgroundMusic();
+    await _store();
   }
 
   Future<void> setSoundEffectsEnabled(bool enabled) async {
     _areEffectsOn = enabled;
     notifyListeners();
+    await _store();
   }
 
   Future<void> toggleMusic(bool isOn) async {

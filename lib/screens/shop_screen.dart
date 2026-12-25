@@ -7,8 +7,20 @@ import '../services/iap_service.dart';
 import '../services/shop_service.dart';
 import '../utils/iap_config.dart';
 
-class ShopScreen extends StatelessWidget {
+class ShopScreen extends StatefulWidget {
   const ShopScreen({super.key});
+
+  @override
+  State<ShopScreen> createState() => _ShopScreenState();
+}
+
+class _ShopScreenState extends State<ShopScreen> {
+  @override
+  void initState() {
+    super.initState();
+    final iap = context.read<IapService>();
+    WidgetsBinding.instance.addPostFrameCallback((_) => iap.ensureReady());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -19,6 +31,7 @@ class ShopScreen extends StatelessWidget {
       backgroundColor: Colors.grey[900],
       appBar: AppBar(
         backgroundColor: Colors.black87,
+        foregroundColor: Colors.white,
         title: const Text(
           '🏪 Boutique',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
@@ -72,15 +85,16 @@ class ShopScreen extends StatelessWidget {
               : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (iap.isStarterPackOfferActive &&
+                  if (iap.isAvailable &&
+                      iap.isStarterPackOfferActive &&
                       !iap.starterPackPurchased)
                     _StarterPackBanner(iap: iap),
-                  if (!iap.isAvailable)
+                  if (!iap.isAvailable && !iap.isLoading)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Text(
-                        'Store indisponible (simulateur). Les achats réels '
-                        'nécessitent un appareil / compte de test.',
+                        'Google Play est indisponible pour le moment : seuls les '
+                        'articles payables en pièces peuvent être achetés.',
                         style: TextStyle(
                           color: Colors.orange.shade200,
                           fontSize: 12,
@@ -99,25 +113,25 @@ class ShopScreen extends StatelessWidget {
                     context,
                     shopService,
                     ShopItemType.characterSkin,
-                    '🦖 Skins de Dinosaure',
+                    '🦖 Dinosaures',
                   ),
                   _buildCategorySection(
                     context,
                     shopService,
                     ShopItemType.powerUp,
-                    '⚡ Power-ups (consommables)',
+                    '⚡ Bonus à utiliser en course',
                   ),
                   _buildCategorySection(
                     context,
                     shopService,
                     ShopItemType.decoration,
-                    '🎨 Fonds Décoratifs',
+                    '🎨 Décors',
                   ),
                   _buildCategorySection(
                     context,
                     shopService,
                     ShopItemType.currencyPack,
-                    '💰 Packs de Pièces (IAP)',
+                    '💰 Packs de pièces',
                   ),
                   _buildCategorySection(
                     context,
@@ -197,10 +211,6 @@ class _StarterPackBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final remaining = iap.starterPackRemaining;
-    final hours = remaining?.inHours ?? 0;
-    final mins = (remaining?.inMinutes ?? 0) % 60;
-
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(16),
@@ -215,7 +225,7 @@ class _StarterPackBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            '🎁 Pack Starter — offre limitée',
+            '🎁 Pack de départ',
             style: TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
@@ -224,12 +234,8 @@ class _StarterPackBanner extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '300 pièces + power-ups · ${iap.priceLabel(IapConfig.starterPack)}',
+            '300 pièces + 4 bonus · ${iap.priceLabel(IapConfig.starterPack)}',
             style: const TextStyle(color: Colors.white, fontSize: 13),
-          ),
-          Text(
-            'Expire dans ${hours}h ${mins}m',
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
           const SizedBox(height: 10),
           ElevatedButton(
@@ -255,12 +261,12 @@ Future<void> _buyIap(BuildContext context, String productId) async {
     IapPurchaseResult.success => 'Achat réussi !',
     IapPurchaseResult.pending => 'Achat en cours…',
     IapPurchaseResult.storeUnavailable =>
-      'Store indisponible (simulateur). Configurez les produits IAP sur un appareil.',
+      'Google Play est indisponible. Réessaie plus tard.',
     IapPurchaseResult.productUnavailable =>
-      'Produit introuvable. Vérifiez les IDs Play/App Store.',
+      'Cet article est indisponible pour le moment.',
     IapPurchaseResult.alreadyOwned => 'Déjà possédé / restauré.',
     IapPurchaseResult.cancelled => 'Achat annulé.',
-    IapPurchaseResult.error => iap.lastError ?? 'Erreur lors de l\'achat.',
+    IapPurchaseResult.error => 'L\'achat n\'a pas abouti. Réessaie.',
   };
 
   ScaffoldMessenger.of(context).showSnackBar(
@@ -406,7 +412,7 @@ class _ShopItemCard extends StatelessWidget {
                     isPowerUp
                         ? '${item.description}\nStock: $invCount'
                         : item.description,
-                    style: const TextStyle(fontSize: 10, color: Colors.white70),
+                    style: const TextStyle(fontSize: 11, color: Colors.white70),
                     textAlign: TextAlign.center,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
@@ -454,7 +460,7 @@ class _ShopItemCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Text(
-                    'NEW',
+                    'NOUVEAU',
                     style: TextStyle(
                       fontSize: 8,
                       fontWeight: FontWeight.bold,
@@ -496,9 +502,9 @@ class _ShopItemCard extends StatelessWidget {
       case PurchaseStatus.notEnoughCoins:
         return 'Pièces insuffisantes. Il vous faut ${item.price} pièces.';
       case PurchaseStatus.requiresIap:
-        return 'Cet article nécessite un achat réel (IAP).';
+        return 'Cet article s\'achète avec Google Play.';
       case PurchaseStatus.storeUnavailable:
-        return 'Store indisponible.';
+        return 'Google Play est indisponible.';
       case PurchaseStatus.pending:
         return 'Achat en cours…';
       case PurchaseStatus.failed:
